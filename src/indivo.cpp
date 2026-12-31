@@ -254,7 +254,7 @@ std::vector<Statement> parse_block(const std::vector<SourceLine>& lines,
                 if (p < args_text.size()) {
                     const char ch = args_text[p];
                     if (quoted) { if (ch == quote && (p == 0 || args_text[p-1] != '\\\\')) quoted = false; }
-                    else if (ch == '"' || ch == '\\'') { quoted = true; quote = ch; }
+                    else if (ch == '"' || ch == '\'') { quoted = true; quote = ch; }
                     else if (ch == '(') ++depth;
                     else if (ch == ')') --depth;
                 }
