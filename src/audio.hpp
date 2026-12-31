@@ -15,6 +15,7 @@ public:
 
     bool initialize();
     void play(const std::filesystem::path& path, float volume = 1.0f);
+    void tone(float frequency, float duration, float volume = 1.0f);
     void stop_all();
     void set_master_volume(float volume);
     void update(float delta_time);
