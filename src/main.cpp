@@ -1,88 +1,46 @@
 #include "project.hpp"
-
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <iostream>
-#include <exception>
-
-int main(int argc, char** argv) {
-    if (argc < 2) {
-        std::cerr << "Usage: indivolp-runtime.exe <project-folder>\n";
-        return 2;
-    }
-
-    try {
-        const auto project = indivolp::load_project(argv[1]);
-        std::ifstream scene_file(project.root / project.entry_scene);
-        nlohmann::json scene;
-        scene_file >> scene;
-
-        int width = 1280, height = 720;
-        const auto settings_path = project.root / "exprsettigs.json";
-        if (std::filesystem::is_regular_file(settings_path)) {
-            std::ifstream settings_file(settings_path);
-            nlohmann::json settings;
-            settings_file >> settings;
-            width = settings.value("width", width);
-            height = settings.value("height", height);
-        }
-
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
-            throw std::runtime_error(std::string("SDL initialization failed: ") + SDL_GetError());
-
-        const std::string title = "INDIVolp - " + project.name;
-        SDL_Window* window = SDL_CreateWindow(title.c_str(), width, height, SDL_WINDOW_RESIZABLE);
-        if (!window) {
-            const std::string error = SDL_GetError();
-            SDL_Quit();
-            throw std::runtime_error("Window creation failed: " + error);
-        }
-        SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
-        if (!renderer) {
-            const std::string error = SDL_GetError();
-            SDL_DestroyWindow(window);
-            SDL_Quit();
-            throw std::runtime_error("Renderer creation failed: " + error);
-        }
-
-        bool running = true;
-        while (running) {
-            SDL_Event event;
-            while (SDL_PollEvent(&event)) {
-                if (event.type == SDL_EVENT_QUIT ||
-                    (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE))
-                    running = false;
-            }
-
-            const auto bg = scene.value("background", nlohmann::json::array({18, 20, 28}));
-            SDL_SetRenderDrawColor(renderer, bg.at(0).get<Uint8>(),
-                bg.at(1).get<Uint8>(), bg.at(2).get<Uint8>(), 255);
-            SDL_RenderClear(renderer);
-
-            if (scene.contains("objects") && scene["objects"].is_array()) {
-                for (const auto& object : scene["objects"]) {
-                    if (object.value("type", std::string("rect")) != "rect") continue;
-                    const auto pos = object.value("position", nlohmann::json::array({0, 0}));
-                    const auto size = object.value("size", nlohmann::json::array({100, 100}));
-                    const auto color = object.value("color", nlohmann::json::array({230, 230, 230}));
-                    SDL_FRect rect{pos.at(0).get<float>(), pos.at(1).get<float>(),
-                        size.at(0).get<float>(), size.at(1).get<float>()};
-                    SDL_SetRenderDrawColor(renderer, color.at(0).get<Uint8>(),
-                        color.at(1).get<Uint8>(), color.at(2).get<Uint8>(), 255);
-                    SDL_RenderFillRect(renderer, &rect);
-                }
-            }
-            SDL_RenderPresent(renderer);
-            SDL_Delay(8);
-        }
-
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        SDL_Quit();
-        return 0;
-    } catch (const std::exception& e) {
-        std::cerr << "Runtime error: " << e.what() << "\n";
-        return 1;
-    }
+#include <vector>
+#include <string>
+#include <cmath>
+#include <algorithm>
+using json=nlohmann::json;
+struct Body { std::string name; SDL_FRect r{}; SDL_Color color{}; bool dynamic=true; float vx=0,vy=0; };
+static SDL_Color read_color(const json& j, SDL_Color d){ if(!j.is_array()||j.size()<3)return d; return SDL_Color{(Uint8)std::clamp(j[0].get<int>(),0,255),(Uint8)std::clamp(j[1].get<int>(),0,255),(Uint8)std::clamp(j[2].get<int>(),0,255),255}; }
+int main(int argc,char**argv){
+ if(argc<2){std::cerr<<"Usage: indivolp-runtime.exe <project-folder>\n";return 2;}
+ try{
+  auto project=indivolp::load_project(argv[1]); std::ifstream f(project.root/project.entry_scene); json scene; f>>scene;
+  int width=1280,height=720; auto sp=project.root/"exprsettigs.json"; if(std::filesystem::is_regular_file(sp)){std::ifstream s(sp);json j;s>>j;width=j.value("width",width);height=j.value("height",height);}
+  if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS))throw std::runtime_error(SDL_GetError());
+  SDL_Window*w=SDL_CreateWindow(project.name.c_str(),width,height,SDL_WINDOW_RESIZABLE); if(!w)throw std::runtime_error(SDL_GetError());
+  SDL_Renderer*ren=SDL_CreateRenderer(w,nullptr);if(!ren)throw std::runtime_error(SDL_GetError());
+  SDL_SetRenderVSync(ren,1);
+  SDL_Color bg=read_color(scene.value("background",json::array({20,24,34})),{20,24,34,255});
+  std::vector<Body> bodies;
+  if(scene.contains("objects")&&scene["objects"].is_array())for(auto&o:scene["objects"]){
+   auto p=o.value("position",json::array({0,0}));auto z=o.value("size",json::array({64,64}));
+   Body b; b.name=o.value("name",std::string("Object"));b.r={p.at(0).get<float>(),p.at(1).get<float>(),z.at(0).get<float>(),z.at(1).get<float>()};
+   b.color=read_color(o.value("color",json::array({220,220,230})),{220,220,230,255});
+   b.dynamic=o.value("body",std::string("dynamic"))!="static"; b.vx=o.value("velocity_x",0.0f);b.vy=o.value("velocity_y",0.0f);bodies.push_back(b);
+  }
+  bool running=true; Uint64 last=SDL_GetTicks(); const bool*keys=SDL_GetKeyboardState(nullptr);
+  while(running){SDL_Event e;while(SDL_PollEvent(&e)){if(e.type==SDL_EVENT_QUIT||(e.type==SDL_EVENT_KEY_DOWN&&e.key.key==SDLK_ESCAPE))running=false;}
+   Uint64 now=SDL_GetTicks();float dt=std::min((now-last)/1000.0f,0.033f);last=now;
+   for(auto&b:bodies)if(b.dynamic){
+    if(b.name=="Player"){b.vx=(keys[SDL_SCANCODE_RIGHT]?260.0f:0.0f)-(keys[SDL_SCANCODE_LEFT]?260.0f:0.0f);if(keys[SDL_SCANCODE_SPACE]&&std::abs(b.vy)<1.0f)b.vy=-520.0f;}
+    b.vy+=scene.value("gravity",900.0f)*dt;b.r.x+=b.vx*dt;b.r.y+=b.vy*dt;
+    for(const auto&o:bodies)if(!o.dynamic&&b.r.x<o.r.x+o.r.w&&b.r.x+b.r.w>o.r.x&&b.r.y<o.r.y+o.r.h&&b.r.y+b.r.h>o.r.y&&b.vy>=0){b.r.y=o.r.y-b.r.h;b.vy=0;}
+    if(b.r.y+b.r.h>height){b.r.y=height-b.r.h;b.vy=0;}
+    if(b.r.x<0)b.r.x=0;if(b.r.x+b.r.w>width)b.r.x=width-b.r.w;
+   }
+   SDL_SetRenderDrawColor(ren,bg.r,bg.g,bg.b,255);SDL_RenderClear(ren);
+   for(auto&b:bodies){SDL_SetRenderDrawColor(ren,b.color.r,b.color.g,b.color.b,255);SDL_RenderFillRect(ren,&b.r);}
+   SDL_RenderPresent(ren);
+  }
+  SDL_DestroyRenderer(ren);SDL_DestroyWindow(w);SDL_Quit();return 0;
+ }catch(const std::exception&e){std::cerr<<"Runtime error: "<<e.what()<<"\n";return 1;}
 }
