@@ -1,32 +1,34 @@
 # Roadmap
 
-Tasks below are planning items, not claims of completed implementation.
+Tasks below distinguish implemented slices from complete systems. Never mark a milestone complete without running its acceptance checks.
 
-## Now — standalone runtime
-1. **Define the project format and launch contract**
-   - Acceptance: a project folder has a documented manifest, entry scene, asset locations and version field; runtime can identify and validate it.
-2. **Create the C++ runtime foundation**
-   - Acceptance: Windows x64 runtime executable builds and accepts a project path as an argument.
-3. **Implement project loading and diagnostics**
-   - Acceptance: runtime reads project settings, reports invalid/missing files clearly and exits safely on errors.
-4. **Implement scene/object loading**
-   - Acceptance: runtime loads a minimal scene and instantiates its objects/components from data.
-5. **Add the runtime loop and first rendering path**
-   - Acceptance: a minimal project launches in a separate window and updates/render frames.
-6. **Add automated Windows build and smoke tests**
-   - Acceptance: GitHub Actions builds the runtime and tests project validation/loading.
+## Current — make the first runtime slice verifiable
+1. **Verify the Windows build:** inspect the latest GitHub Actions run and resolve compiler/CMake errors.
+2. **Add scripting tests:** test Python-style and Luau-shaped callbacks, arithmetic, input, assignment, conditionals and clear diagnostics.
+3. **Run the packaged example:** confirm the runtime starts with the packaged `test/` project; verify movement and jumping on Windows.
+4. **Harden project loading:** improve scene validation, diagnostics, resource lifecycle and tests for invalid paths/missing files.
 
-## Deferred
-- Visual editor shell, hierarchy, inspector, console panels and visual scene authoring.
-- Visual animation and HUD/menu authoring tools.
-- Editor docking/customization and editor plugin system.
+## Next — grow Indivo
+- Add loops, reusable helper functions, tables/arrays and clearer types.
+- Define object/component APIs and event lifecycle without project-specific branches.
+- Add module imports and script dependency tracking.
+- Design async and compilation only after interpreter semantics are stable.
+- Expand CSS-like styling beyond class colors/opacity when a visual UI system exists.
 
-## Later
-- Full 2D/3D rendering and physics capabilities.
-- Audio, animation, prefabs, terrain and asset import pipeline.
-- Indivo language and debugger.
-- Debug/Development/Release packaging and Standalone EXE distribution.
-- MCP integration and permission model.
+## Next — expand runtime systems
+- Robust 2D collision response, collision layers, triggers, kinematic bodies and joints.
+- Cameras, sprite animation, particles and audio.
+- Resource cache/import pipeline and deterministic packaging.
 
-## Priority note
-The user explicitly clarified that the current requirement is project launching, not a visual editor. Do not spend the first milestone building editor UI. Avoid excessive questionnaires; ask one focused question only when it blocks implementation.
+## Later — engine/editor
+- 3D renderer, cameras, lighting, materials and 3D physics.
+- Windows visual editor, hierarchy, inspector, console, event log and docking.
+- Visual scene/object authoring, animation, UI/HUD, prefabs and terrain.
+- Debugger, Debug/Development/Release profiles and Standalone EXE distribution.
+- MCP integrations with explicit tool permissions.
+
+## Invariants
+- No hardcoded behavior for test object names/scenes.
+- The example project tests general engine features; it does not define engine behavior.
+- Scripts are loaded from their component paths inside the project.
+- Missing resources and unsupported script syntax must report actionable errors.
