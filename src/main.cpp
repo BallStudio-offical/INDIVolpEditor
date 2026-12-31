@@ -1,6 +1,7 @@
 #include "project.hpp"
 #include "indivo.hpp"
 #include "indivo_style.hpp"
+#include "audio.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -13,27 +14,46 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 using json = nlohmann::json;
 
 struct GameObject {
+    std::string id;
     std::string name;
+    std::string tag;
     std::string style_class;
     SDL_FRect rect{0, 0, 64, 64};
     SDL_Color color{220, 220, 230, 255};
     SDL_Texture* texture = nullptr;
     std::unique_ptr<IndivoScript> script;
 
+    bool visible = true;
     bool has_rigidbody = false;
     bool dynamic = false;
     bool has_collider = false;
+    bool is_trigger = false;
     bool grounded = false;
     float vx = 0.0f;
     float vy = 0.0f;
     float gravity_scale = 1.0f;
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    std::unordered_map<std::string, double> timer_deadlines;
+    std::unordered_set<std::string> fired_timers;
+    std::vector<std::string> overlaps;
+    std::vector<std::string> previous_overlaps;
+};
+
+struct SpawnRequest {
+    json data;
 };
 
 static SDL_Color read_color(const json& value, SDL_Color fallback) {
@@ -61,14 +81,16 @@ static std::filesystem::path safe_project_path(const std::filesystem::path& root
 
 static GameObject load_object(const json& source,
                               const std::filesystem::path& root,
-                              SDL_Renderer* renderer) {
+                              SDL_Renderer* renderer,
+                              std::uint64_t& next_id) {
     if (!source.is_object()) throw std::runtime_error("Scene objects must be JSON objects");
 
     GameObject object;
+    object.id = source.value("id", "object_" + std::to_string(next_id++));
     object.name = source.value("name", std::string("Object"));
+    object.tag = source.value("tag", std::string{});
     object.style_class = source.value("class", std::string{});
 
-    // Keep the older flat fields readable for existing sample projects.
     if (source.contains("position") && source["position"].is_array() && source["position"].size() >= 2) {
         object.rect.x = source["position"][0].get<float>();
         object.rect.y = source["position"][1].get<float>();
@@ -105,6 +127,7 @@ static GameObject load_object(const json& source,
     if (components.contains("SpriteRenderer")) {
         const auto& component = components["SpriteRenderer"];
         object.color = read_color(component.value("color", json::array({255, 255, 255, 255})), object.color);
+        object.visible = component.value("visible", true);
         if (component.contains("texture") && component["texture"].is_string()) {
             const auto path = safe_project_path(root, component["texture"].get<std::string>(), "Texture");
             if (!std::filesystem::is_regular_file(path))
@@ -118,12 +141,17 @@ static GameObject load_object(const json& source,
     if (components.contains("Rigidbody2D")) {
         const auto& component = components["Rigidbody2D"];
         object.has_rigidbody = true;
-        object.dynamic = component.value("body_type", std::string("dynamic")) == "dynamic";
+        const auto body_type = component.value("body_type", std::string("dynamic"));
+        object.dynamic = body_type == "dynamic";
         object.gravity_scale = component.value("gravity_scale", 1.0f);
         object.vx = component.value("velocity_x", object.vx);
         object.vy = component.value("velocity_y", object.vy);
     }
-    if (components.contains("BoxCollider2D")) object.has_collider = true;
+    if (components.contains("BoxCollider2D")) {
+        const auto& component = components["BoxCollider2D"];
+        object.has_collider = true;
+        object.is_trigger = component.value("is_trigger", false);
+    }
 
     if (components.contains("IndivoScript")) {
         const auto& component = components["IndivoScript"];
@@ -138,22 +166,11 @@ static GameObject load_object(const json& source,
     return object;
 }
 
-static IndivoContext make_script_context(GameObject& object,
-                                         const bool* keys,
-                                         const std::array<bool, SDL_SCANCODE_COUNT>& previous_keys) {
-    return IndivoContext{
-        &object.rect.x,
-        &object.rect.y,
-        &object.rect.w,
-        &object.rect.h,
-        &object.vx,
-        &object.vy,
-        &object.grounded,
-        keys,
-        previous_keys.data(),
-        object.name,
-        0.0f
-    };
+static bool overlaps(const GameObject& a, const GameObject& b) {
+    return a.rect.x < b.rect.x + b.rect.w &&
+           a.rect.x + a.rect.w > b.rect.x &&
+           a.rect.y < b.rect.y + b.rect.h &&
+           a.rect.y + a.rect.h > b.rect.y;
 }
 
 int main(int argc, char** argv) {
@@ -165,6 +182,7 @@ int main(int argc, char** argv) {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     std::vector<GameObject> objects;
+    AudioEngine audio;
 
     try {
         const auto project = indivolp::load_project(argv[1]);
@@ -176,8 +194,6 @@ int main(int argc, char** argv) {
 
         int width = 1280;
         int height = 720;
-        // Prefer the correctly named settings.json. Keep the historical typo
-        // as a fallback so older projects remain loadable.
         auto settings_path = project.root / "settings.json";
         if (!std::filesystem::is_regular_file(settings_path))
             settings_path = project.root / "exprsettigs.json";
@@ -199,25 +215,67 @@ int main(int argc, char** argv) {
         if (!renderer) throw std::runtime_error(SDL_GetError());
         SDL_SetRenderVSync(renderer, 1);
 
-        if (scene.contains("objects")) {
+        // WAV audio is optional: projects without an audio device can still run silently.
+        audio.initialize();
+
+        std::uint64_t next_id = 1;
+        auto load_current_scene_objects = [&]() {
+            if (!scene.contains("objects")) return;
             if (!scene["objects"].is_array())
                 throw std::runtime_error("Scene 'objects' must be an array");
-            for (const auto& source : scene["objects"])
-                objects.push_back(load_object(source, project.root, renderer));
-        }
+            std::unordered_set<std::string> ids;
+            for (const auto& source : scene["objects"]) {
+                auto object = load_object(source, project.root, renderer, next_id);
+                if (object.id.empty() || !ids.insert(object.id).second)
+                    throw std::runtime_error("Scene contains an empty or duplicate object id: " + object.id);
+                objects.push_back(std::move(object));
+            }
+        };
 
-        std::vector<IndivoStyleTarget> style_targets;
-        style_targets.reserve(objects.size());
-        for (auto& object : objects)
-            style_targets.push_back({object.style_class, &object.color});
-        apply_indivo_styles(project.root, scene, std::move(style_targets));
+        auto apply_scene_styles = [&]() {
+            std::vector<IndivoStyleTarget> targets;
+            targets.reserve(objects.size());
+            for (auto& object : objects)
+                targets.push_back({object.style_class, &object.color});
+            apply_indivo_styles(project.root, scene, std::move(targets));
+        };
 
-        const auto background = read_color(scene.value("background", json::array({20, 24, 34})),
-                                            SDL_Color{20, 24, 34, 255});
-        const float gravity = scene.value("gravity", 900.0f);
+        auto destroy_all_objects = [&]() {
+            for (auto& object : objects)
+                if (object.texture) SDL_DestroyTexture(object.texture);
+            objects.clear();
+        };
+
+        auto load_scene_by_path = [&](const std::string& relative_path) {
+            const auto path = safe_project_path(project.root, relative_path, "Scene");
+            if (!std::filesystem::is_regular_file(path))
+                throw std::runtime_error("Scene not found: " + path.string());
+            std::ifstream input(path);
+            if (!input) throw std::runtime_error("Cannot open scene: " + path.string());
+            json next_scene;
+            input >> next_scene;
+            if (!next_scene.is_object())
+                throw std::runtime_error("Scene root must be a JSON object: " + path.string());
+
+            destroy_all_objects();
+            scene = std::move(next_scene);
+            load_current_scene_objects();
+            apply_scene_styles();
+        };
+
+        load_current_scene_objects();
+        apply_scene_styles();
+
+        SDL_Color background = read_color(scene.value("background", json::array({20, 24, 34})),
+                                           SDL_Color{20, 24, 34, 255});
+        float gravity = scene.value("gravity", 900.0f);
+
         std::array<bool, SDL_SCANCODE_COUNT> previous_keys{};
+        bool previous_mouse_down = false;
         bool running = true;
+        double elapsed_time = 0.0;
         Uint64 previous_tick = SDL_GetTicks();
+        std::mt19937 random_engine(std::random_device{}());
 
         while (running) {
             SDL_Event event;
@@ -231,12 +289,184 @@ int main(int argc, char** argv) {
             const Uint64 now = SDL_GetTicks();
             const float dt = std::min(static_cast<float>(now - previous_tick) / 1000.0f, 0.033f);
             previous_tick = now;
-            const bool* keys = SDL_GetKeyboardState(nullptr);
+            elapsed_time += dt;
 
-            // Scripts run for every object, independent of object names or test-scene conventions.
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            float mouse_x = 0.0f;
+            float mouse_y = 0.0f;
+            const Uint32 mouse_state = SDL_GetMouseState(&mouse_x, &mouse_y);
+            const bool mouse_down = (mouse_state & SDL_BUTTON_LMASK) != 0;
+
+            // Basic 2D dynamic-body step. Only objects with Rigidbody2D are simulated.
             for (auto& object : objects) {
-                if (!object.script) continue;
-                auto context = make_script_context(object, keys, previous_keys);
+                if (!object.has_rigidbody || !object.dynamic) continue;
+                object.grounded = false;
+                const float previous_bottom = object.rect.y + object.rect.h;
+                object.vy += gravity * object.gravity_scale * dt;
+                object.rect.x += object.vx * dt;
+                object.rect.y += object.vy * dt;
+
+                if (object.has_collider && !object.is_trigger && object.vy >= 0.0f) {
+                    for (const auto& other : objects) {
+                        if (&other == &object || !other.has_collider || other.is_trigger) continue;
+                        const bool other_static = !other.has_rigidbody || !other.dynamic;
+                        if (!other_static) continue;
+                        const float new_bottom = object.rect.y + object.rect.h;
+                        const bool crossed_top = previous_bottom <= other.rect.y + 2.0f &&
+                                                 new_bottom >= other.rect.y;
+                        const bool horizontal_overlap =
+                            object.rect.x < other.rect.x + other.rect.w &&
+                            object.rect.x + object.rect.w > other.rect.x;
+                        if (crossed_top && horizontal_overlap) {
+                            object.rect.y = other.rect.y - object.rect.h;
+                            object.vy = 0.0f;
+                            object.grounded = true;
+                        }
+                    }
+                }
+            }
+
+            // Trigger and solid overlap pairs are calculated for every collider pair.
+            for (auto& object : objects) {
+                object.previous_overlaps = object.overlaps;
+                object.overlaps.clear();
+            }
+            for (std::size_t i = 0; i < objects.size(); ++i) {
+                if (!objects[i].has_collider) continue;
+                for (std::size_t j = i + 1; j < objects.size(); ++j) {
+                    if (!objects[j].has_collider || !overlaps(objects[i], objects[j])) continue;
+                    objects[i].overlaps.push_back(objects[j].id);
+                    objects[j].overlaps.push_back(objects[i].id);
+                }
+            }
+
+            std::vector<SpawnRequest> spawn_requests;
+            std::unordered_set<std::string> pending_destroy;
+            std::string pending_scene;
+
+            // Each script receives services bound to its own object and the active scene.
+            for (auto& object : objects) {
+                if (!object.script || pending_destroy.contains(object.id)) continue;
+
+                IndivoContext context;
+                context.x = &object.rect.x;
+                context.y = &object.rect.y;
+                context.width = &object.rect.w;
+                context.height = &object.rect.h;
+                context.velocity_x = &object.vx;
+                context.velocity_y = &object.vy;
+                context.grounded = &object.grounded;
+                context.keys_down = keys;
+                context.keys_previous = previous_keys.data();
+                context.mouse_down = &mouse_down;
+                context.mouse_previous = &previous_mouse_down;
+                context.mouse_x = mouse_x;
+                context.mouse_y = mouse_y;
+                context.object_id = object.id;
+                context.object_name = object.name;
+                context.object_tag = object.tag;
+                context.delta_time = dt;
+                context.elapsed_time = elapsed_time;
+                context.fields = &object.fields;
+
+                context.overlaps_id = [&](const std::string& id) {
+                    return std::find(object.overlaps.begin(), object.overlaps.end(), id) != object.overlaps.end();
+                };
+                context.overlaps_tag = [&](const std::string& tag) {
+                    return std::any_of(object.overlaps.begin(), object.overlaps.end(), [&](const std::string& id) {
+                        const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                            return candidate.id == id;
+                        });
+                        return found != objects.end() && found->tag == tag;
+                    });
+                };
+                context.first_overlap_tag = [&](const std::string& tag) -> std::string {
+                    for (const auto& id : object.overlaps) {
+                        const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                            return candidate.id == id;
+                        });
+                        if (found != objects.end() && found->tag == tag) return id;
+                    }
+                    return {};
+                };
+                context.entered_id = [&](const std::string& id) {
+                    const bool current = std::find(object.overlaps.begin(), object.overlaps.end(), id) != object.overlaps.end();
+                    const bool previous = std::find(object.previous_overlaps.begin(), object.previous_overlaps.end(), id) != object.previous_overlaps.end();
+                    return current && !previous;
+                };
+                context.entered_tag = [&](const std::string& tag) {
+                    for (const auto& id : object.overlaps) {
+                        const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                            return candidate.id == id;
+                        });
+                        if (found != objects.end() && found->tag == tag) {
+                            const bool was_there = std::find(object.previous_overlaps.begin(), object.previous_overlaps.end(), id) != object.previous_overlaps.end();
+                            if (!was_there) return true;
+                        }
+                    }
+                    return false;
+                };
+                context.overlap_count = [&]() { return static_cast<int>(object.overlaps.size()); };
+                context.object_exists = [&](const std::string& id) {
+                    return std::any_of(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.id == id && !pending_destroy.contains(id);
+                    });
+                };
+                context.spawn = [&](const std::string& prefab_id, float x, float y) {
+                    if (!scene.contains("prefabs") || !scene["prefabs"].is_object() ||
+                        !scene["prefabs"].contains(prefab_id))
+                        throw std::runtime_error("Unknown prefab id: " + prefab_id);
+                    json instance = scene["prefabs"][prefab_id];
+                    if (!instance.is_object()) throw std::runtime_error("Prefab must be a JSON object: " + prefab_id);
+                    const std::string new_id = "runtime_" + std::to_string(next_id++);
+                    instance["id"] = new_id;
+                    if (!instance.contains("name")) instance["name"] = prefab_id;
+                    if (!instance.contains("components") || !instance["components"].is_object())
+                        instance["components"] = json::object();
+                    if (!instance["components"].contains("Transform"))
+                        instance["components"]["Transform"] = json::object();
+                    instance["components"]["Transform"]["position"] = json::array({x, y});
+                    spawn_requests.push_back({std::move(instance)});
+                    return new_id;
+                };
+                context.destroy = [&](const std::string& id) {
+                    const bool exists = std::any_of(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.id == id;
+                    });
+                    if (exists) pending_destroy.insert(id);
+                    return exists;
+                };
+                context.change_scene = [&](const std::string& path) {
+                    safe_project_path(project.root, path, "Scene");
+                    pending_scene = path;
+                };
+                context.timer = [&](const std::string& key, double seconds, bool once) {
+                    if (seconds < 0.0) throw std::runtime_error("Timer duration cannot be negative");
+                    if (once && object.fired_timers.contains(key)) return false;
+                    auto found = object.timer_deadlines.find(key);
+                    if (found == object.timer_deadlines.end()) {
+                        object.timer_deadlines[key] = elapsed_time + seconds;
+                        return false;
+                    }
+                    if (elapsed_time < found->second) return false;
+                    if (once) object.fired_timers.insert(key);
+                    else object.timer_deadlines[key] = elapsed_time + std::max(seconds, 0.001);
+                    return true;
+                };
+                context.play_sound = [&](const std::string& path, float volume) {
+                    const auto resolved = safe_project_path(project.root, path, "Audio");
+                    if (!std::filesystem::is_regular_file(resolved))
+                        throw std::runtime_error("Audio file not found: " + resolved.string());
+                    audio.play(resolved, volume);
+                };
+                context.stop_sounds = [&]() { audio.stop_all(); };
+                context.set_audio_volume = [&](float volume) { audio.set_master_volume(volume); };
+                context.random_range = [&](double minimum, double maximum) {
+                    if (minimum > maximum) std::swap(minimum, maximum);
+                    std::uniform_real_distribution<double> distribution(minimum, maximum);
+                    return distribution(random_engine);
+                };
+
                 try {
                     object.script->start(context);
                     object.script->update(context, dt);
@@ -246,36 +476,36 @@ int main(int argc, char** argv) {
                 }
             }
 
-            // The current 2D physics slice only simulates objects with an explicit Rigidbody2D.
-            for (auto& object : objects) {
-                if (!object.has_rigidbody || !object.dynamic) continue;
-                object.grounded = false;
-                object.vy += gravity * object.gravity_scale * dt;
-                object.rect.x += object.vx * dt;
-                object.rect.y += object.vy * dt;
+            // Deferred scene mutations avoid invalidating object/script references mid-update.
+            for (auto& object : objects)
+                if (pending_destroy.contains(object.id) && object.texture) SDL_DestroyTexture(object.texture);
+            std::erase_if(objects, [&](const GameObject& object) {
+                return pending_destroy.contains(object.id);
+            });
 
-                if (object.has_collider && object.vy >= 0.0f) {
-                    for (const auto& other : objects) {
-                        if (&other == &object || !other.has_collider) continue;
-                        const bool other_static = !other.has_rigidbody || !other.dynamic;
-                        if (!other_static) continue;
-                        const bool overlaps =
-                            object.rect.x < other.rect.x + other.rect.w &&
-                            object.rect.x + object.rect.w > other.rect.x &&
-                            object.rect.y < other.rect.y + other.rect.h &&
-                            object.rect.y + object.rect.h > other.rect.y;
-                        if (overlaps) {
-                            object.rect.y = other.rect.y - object.rect.h;
-                            object.vy = 0.0f;
-                            object.grounded = true;
-                        }
-                    }
-                }
+            for (auto& request : spawn_requests) {
+                auto instance = load_object(request.data, project.root, renderer, next_id);
+                if (std::any_of(objects.begin(), objects.end(), [&](const GameObject& object) {
+                    return object.id == instance.id;
+                })) throw std::runtime_error("Spawn generated a duplicate object id: " + instance.id);
+                objects.push_back(std::move(instance));
             }
+            if (!spawn_requests.empty()) apply_scene_styles();
+
+            if (!pending_scene.empty()) {
+                audio.stop_all();
+                load_scene_by_path(pending_scene);
+                pending_scene.clear();
+            }
+
+            background = read_color(scene.value("background", json::array({20, 24, 34})),
+                                    SDL_Color{20, 24, 34, 255});
+            gravity = scene.value("gravity", 900.0f);
 
             SDL_SetRenderDrawColor(renderer, background.r, background.g, background.b, background.a);
             SDL_RenderClear(renderer);
             for (auto& object : objects) {
+                if (!object.visible) continue;
                 if (object.texture) {
                     SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
                     SDL_SetTextureAlphaMod(object.texture, object.color.a);
@@ -287,12 +517,14 @@ int main(int argc, char** argv) {
             }
             SDL_RenderPresent(renderer);
 
+            audio.update(dt);
             for (std::size_t i = 0; i < previous_keys.size(); ++i)
                 previous_keys[i] = keys[i];
+            previous_mouse_down = mouse_down;
         }
 
-        for (auto& object : objects)
-            if (object.texture) SDL_DestroyTexture(object.texture);
+        destroy_all_objects();
+        audio.shutdown();
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
         SDL_Quit();
@@ -301,6 +533,7 @@ int main(int argc, char** argv) {
         std::cerr << "Runtime error: " << error.what() << "\n";
         for (auto& object : objects)
             if (object.texture) SDL_DestroyTexture(object.texture);
+        audio.shutdown();
         if (renderer) SDL_DestroyRenderer(renderer);
         if (window) SDL_DestroyWindow(window);
         SDL_Quit();
