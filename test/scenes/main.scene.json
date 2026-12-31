@@ -9,74 +9,121 @@
     {
       "name": "Ground",
       "type": "rect",
-      "body": "static",
-      "position": [
-        0,
-        620
-      ],
-      "size": [
-        1280,
-        100
-      ],
-      "color": [
-        65,
-        78,
-        95
-      ]
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            620
+          ],
+          "size": [
+            1280,
+            100
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            65,
+            78,
+            95
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 1
+        },
+        "BoxCollider2D": {}
+      }
     },
     {
       "name": "Platform",
       "type": "rect",
-      "body": "static",
-      "position": [
-        360,
-        470
-      ],
-      "size": [
-        300,
-        24
-      ],
-      "color": [
-        70,
-        170,
-        120
-      ]
+      "components": {
+        "Transform": {
+          "position": [
+            360,
+            470
+          ],
+          "size": [
+            300,
+            24
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            70,
+            170,
+            120
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static",
+          "gravity_scale": 1
+        },
+        "BoxCollider2D": {}
+      }
     },
     {
       "name": "Player",
       "type": "rect",
-      "body": "dynamic",
-      "position": [
-        120,
-        520
-      ],
-      "size": [
-        64,
-        64
-      ],
-      "color": [
-        255,
-        190,
-        65
-      ]
+      "components": {
+        "Transform": {
+          "position": [
+            120,
+            520
+          ],
+          "size": [
+            64,
+            64
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            255,
+            190,
+            65
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "dynamic",
+          "gravity_scale": 1
+        },
+        "BoxCollider2D": {},
+        "KeyboardController": {
+          "left": "LEFT",
+          "right": "RIGHT",
+          "jump": "SPACE",
+          "move_speed": 260,
+          "jump_speed": 520
+        }
+      }
     },
     {
       "name": "Crate",
       "type": "rect",
-      "body": "dynamic",
-      "position": [
-        520,
-        180
-      ],
-      "size": [
-        56,
-        56
-      ],
-      "color": [
-        100,
-        165,
-        240
-      ]
+      "components": {
+        "Transform": {
+          "position": [
+            520,
+            180
+          ],
+          "size": [
+            56,
+            56
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            100,
+            165,
+            240
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "dynamic",
+          "gravity_scale": 1
+        },
+        "BoxCollider2D": {}
+      }
     }
   ]
 }
