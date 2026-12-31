@@ -22,6 +22,8 @@ struct AudioEngine::Impl {
     std::vector<Voice> voices;
 };
 
+AudioEngine::AudioEngine() = default;
+
 AudioEngine::~AudioEngine() {
     shutdown();
 }
