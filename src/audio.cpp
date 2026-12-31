@@ -1,6 +1,7 @@
 #include "audio.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
