@@ -1,8 +1,16 @@
-# Indivo script attached to the Player object.
-# Python-style function declarations and indentation are supported.
+# Python-style Indivo gameplay example.
+# The same object-owned fields persist between update calls.
 
 def start(self):
+    self.score = 0
+    self.health = 3
+    self.coins_collected = 0
     self.velocity_x = 0
+    print("Indivo gameplay sample started")
+
+    # The interpreter supports bounded range loops.
+    for index in range(0, 3):
+        print("Ready", index)
 
 def update(self, dt):
     direction = Input.axis("LEFT", "RIGHT")
@@ -10,3 +18,31 @@ def update(self, dt):
 
     if Input.just_pressed("SPACE") and self.is_on_floor:
         self.velocity_y = -520
+
+    # Collect coins through trigger-overlap queries.
+    if Physics2D.just_entered_tag("coin"):
+        coin_id = Physics2D.first_overlapping_tag("coin")
+        if coin_id != "":
+            Scene.destroy(coin_id)
+            self.score += 10
+            self.coins_collected += 1
+            Audio.tone(880, 0.10, 0.25)
+            print("Score:", self.score)
+
+    # Timers are per object and survive from frame to frame.
+    if Timer.every("coin-spawn", 2.5):
+        Scene.spawn("coin", Random.range(120, 1160), 556)
+
+    if Timer.every("enemy-spawn", 7.0):
+        Scene.spawn("enemy", 1240, 556)
+
+    if Physics2D.just_entered_tag("enemy"):
+        self.health -= 1
+        Audio.tone(180, 0.18, 0.35)
+        print("Health:", self.health)
+
+    if Input.just_pressed("N"):
+        Scene.change_scene("scenes/level2.scene.json")
+
+    if Input.just_pressed("M"):
+        Audio.set_volume(0.5)
