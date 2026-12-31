@@ -1,0 +1,712 @@
+#include "indivo.hpp"
+
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace {
+using Value = std::variant<double, bool, std::string>;
+
+struct SourceLine {
+    int indent = 0;
+    int number = 0;
+    std::string text;
+};
+
+struct Branch {
+    std::string condition;
+    std::vector<struct Statement> body;
+};
+
+struct Statement {
+    enum class Kind { Assign, Expression, If };
+    Kind kind = Kind::Expression;
+    int line = 0;
+    std::string target;
+    std::string op;
+    std::string expression;
+    std::vector<Branch> branches;
+    std::vector<Statement> else_body;
+};
+
+std::string trim(std::string value) {
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+bool starts_with(const std::string& value, std::string_view prefix) {
+    return value.size() >= prefix.size() && value.compare(0, prefix.size(), prefix) == 0;
+}
+
+std::string remove_comment(const std::string& input) {
+    bool quoted = false;
+    char quote = 0;
+    bool escaped = false;
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        const char c = input[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == quote) quoted = false;
+            continue;
+        }
+        if (c == '"' || c == '\'') { quoted = true; quote = c; continue; }
+        if (c == '#') return input.substr(0, i);
+        if (c == '-' && i + 1 < input.size() && input[i + 1] == '-') return input.substr(0, i);
+    }
+    return input;
+}
+
+int leading_indent(const std::string& line) {
+    int count = 0;
+    for (char c : line) {
+        if (c == ' ') ++count;
+        else if (c == '\t') count += 4;
+        else break;
+    }
+    return count;
+}
+
+std::string function_name(const std::string& line) {
+    const auto text = trim(line);
+    std::string_view view(text);
+    if (starts_with(text, "local function ")) view.remove_prefix(15);
+    else if (starts_with(text, "function ")) view.remove_prefix(9);
+    else if (starts_with(text, "def ")) view.remove_prefix(4);
+    else return {};
+    const auto end = view.find_first_of("( :");
+    if (end == std::string_view::npos) return {};
+    return std::string(view.substr(0, end));
+}
+
+std::vector<SourceLine> extract_python_function(const std::vector<std::string>& lines,
+                                                const std::string& callback) {
+    std::vector<SourceLine> result;
+    int header_indent = -1;
+    bool inside = false;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto clean = trim(remove_comment(lines[i]));
+        if (clean.empty()) continue;
+        const auto name = function_name(clean);
+        if (!inside) {
+            if (name == callback && clean.back() == ':') {
+                inside = true;
+                header_indent = leading_indent(lines[i]);
+            }
+            continue;
+        }
+        const int indent = leading_indent(lines[i]);
+        if (indent <= header_indent) break;
+        result.push_back({indent - header_indent - 4, static_cast<int>(i + 1), clean});
+    }
+    return result;
+}
+
+std::vector<SourceLine> extract_lua_function(const std::vector<std::string>& lines,
+                                             const std::string& callback) {
+    std::vector<SourceLine> result;
+    bool inside = false;
+    int block_depth = 0;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto clean = trim(remove_comment(lines[i]));
+        if (clean.empty()) continue;
+        if (!inside) {
+            const auto name = function_name(clean);
+            if (name == callback && (starts_with(clean, "function ") || starts_with(clean, "local function "))) {
+                inside = true;
+                block_depth = 0;
+            }
+            continue;
+        }
+
+        if (clean == "end" || clean == "end;") {
+            if (block_depth == 0) break;
+            --block_depth;
+            continue;
+        }
+
+        if (starts_with(clean, "elseif ")) {
+            auto condition = trim(clean.substr(7));
+            if (condition.size() >= 4 && condition.substr(condition.size() - 4) == "then")
+                condition = trim(condition.substr(0, condition.size() - 4));
+            result.push_back({std::max(0, block_depth - 1), static_cast<int>(i + 1), "elif " + condition + ":"});
+            continue;
+        }
+        if (clean == "else" || clean == "else;") {
+            result.push_back({std::max(0, block_depth - 1), static_cast<int>(i + 1), "else:"});
+            continue;
+        }
+
+        std::string normalized = clean;
+        if (starts_with(normalized, "local ")) normalized = trim(normalized.substr(6));
+        if (starts_with(normalized, "if ") && normalized.size() >= 4 &&
+            normalized.substr(normalized.size() - 4) == "then") {
+            normalized = trim(normalized.substr(0, normalized.size() - 4)) + ":";
+            result.push_back({block_depth, static_cast<int>(i + 1), normalized});
+            ++block_depth;
+            continue;
+        }
+        if (starts_with(normalized, "while ") || starts_with(normalized, "for ")) {
+            throw std::runtime_error("Indivo v0.1 does not support while/for loops yet (line " +
+                                     std::to_string(i + 1) + ")");
+        }
+        result.push_back({block_depth, static_cast<int>(i + 1), normalized});
+    }
+    if (inside && block_depth != 0)
+        throw std::runtime_error("Unclosed 'if' block in Luau-style function " + callback);
+    return result;
+}
+
+std::vector<Statement> parse_block(const std::vector<SourceLine>& lines,
+                                   std::size_t& index, int indent);
+
+std::string condition_from_header(const std::string& text, const std::string& keyword) {
+    auto condition = trim(text.substr(keyword.size()));
+    if (!condition.empty() && condition.back() == ':') condition.pop_back();
+    return trim(condition);
+}
+
+std::vector<Statement> parse_block(const std::vector<SourceLine>& lines,
+                                   std::size_t& index, int indent) {
+    std::vector<Statement> statements;
+    while (index < lines.size()) {
+        const auto& line = lines[index];
+        if (line.indent < indent) break;
+        if (line.indent > indent)
+            throw std::runtime_error("Unexpected indentation at script line " + std::to_string(line.number));
+
+        if (starts_with(line.text, "if ")) {
+            Statement statement;
+            statement.kind = Statement::Kind::If;
+            statement.line = line.number;
+            statement.branches.push_back({condition_from_header(line.text, "if"), {}});
+            ++index;
+            if (index >= lines.size() || lines[index].indent <= indent)
+                throw std::runtime_error("Expected an indented block after if at line " + std::to_string(line.number));
+            const int child_indent = lines[index].indent;
+            statement.branches.back().body = parse_block(lines, index, child_indent);
+
+            while (index < lines.size() && lines[index].indent == indent &&
+                   starts_with(lines[index].text, "elif ")) {
+                const auto branch_line = lines[index];
+                statement.branches.push_back({condition_from_header(branch_line.text, "elif"), {}});
+                ++index;
+                if (index >= lines.size() || lines[index].indent <= indent)
+                    throw std::runtime_error("Expected an indented block after elif at line " +
+                                             std::to_string(branch_line.number));
+                statement.branches.back().body = parse_block(lines, index, lines[index].indent);
+            }
+            if (index < lines.size() && lines[index].indent == indent && lines[index].text == "else:") {
+                const auto else_line = lines[index];
+                ++index;
+                if (index >= lines.size() || lines[index].indent <= indent)
+                    throw std::runtime_error("Expected an indented block after else at line " +
+                                             std::to_string(else_line.number));
+                statement.else_body = parse_block(lines, index, lines[index].indent);
+            }
+            statements.push_back(std::move(statement));
+            continue;
+        }
+
+        if (line.text == "else:" || starts_with(line.text, "elif "))
+            throw std::runtime_error("Unexpected branch at script line " + std::to_string(line.number));
+
+        Statement statement;
+        statement.line = line.number;
+        if (line.text == "pass") {
+            ++index;
+            continue;
+        }
+
+        // Find an assignment operator outside quotes and parentheses.
+        int parens = 0;
+        bool quoted = false;
+        char quote = 0;
+        std::size_t assignment = std::string::npos;
+        std::string assignment_op;
+        for (std::size_t p = 0; p < line.text.size(); ++p) {
+            const char c = line.text[p];
+            if (quoted) {
+                if (c == quote && (p == 0 || line.text[p - 1] != '\\')) quoted = false;
+                continue;
+            }
+            if (c == '"' || c == '\'') { quoted = true; quote = c; continue; }
+            if (c == '(') ++parens;
+            else if (c == ')') --parens;
+            if (parens != 0) continue;
+            if (c == '=' && (p + 1 >= line.text.size() || line.text[p + 1] != '=') &&
+                (p == 0 || (line.text[p - 1] != '=' && line.text[p - 1] != '!' &&
+                            line.text[p - 1] != '<' && line.text[p - 1] != '>'))) {
+                assignment = p;
+                assignment_op = (p > 0 && (line.text[p - 1] == '+' || line.text[p - 1] == '-' ||
+                                           line.text[p - 1] == '*' || line.text[p - 1] == '/'))
+                    ? line.text.substr(p - 1, 2) : "=";
+                break;
+            }
+        }
+
+        if (assignment != std::string::npos) {
+            statement.kind = Statement::Kind::Assign;
+            const auto op_size = assignment_op.size();
+            statement.target = trim(line.text.substr(0, assignment - (op_size == 2 ? 1 : 0)));
+            statement.op = assignment_op;
+            statement.expression = trim(line.text.substr(assignment + 1));
+            if (statement.target.empty() || statement.expression.empty())
+                throw std::runtime_error("Invalid assignment at script line " + std::to_string(line.number));
+        } else {
+            statement.kind = Statement::Kind::Expression;
+            statement.expression = line.text;
+        }
+        statements.push_back(std::move(statement));
+        ++index;
+    }
+    return statements;
+}
+
+struct Token {
+    enum class Kind { Number, String, Identifier, Symbol, End };
+    Kind kind = Kind::End;
+    std::string text;
+};
+
+std::vector<Token> tokenize(const std::string& source) {
+    std::vector<Token> tokens;
+    for (std::size_t i = 0; i < source.size();) {
+        const char c = source[i];
+        if (std::isspace(static_cast<unsigned char>(c))) { ++i; continue; }
+        if (std::isdigit(static_cast<unsigned char>(c)) ||
+            (c == '.' && i + 1 < source.size() && std::isdigit(static_cast<unsigned char>(source[i + 1])))) {
+            const auto start = i++;
+            while (i < source.size() && (std::isdigit(static_cast<unsigned char>(source[i])) || source[i] == '.')) ++i;
+            tokens.push_back({Token::Kind::Number, source.substr(start, i - start)});
+            continue;
+        }
+        if (c == '"' || c == '\'') {
+            const char quote = c;
+            ++i;
+            std::string value;
+            bool closed = false;
+            while (i < source.size()) {
+                char next = source[i++];
+                if (next == quote) { closed = true; break; }
+                if (next == '\\' && i < source.size()) {
+                    const char escaped = source[i++];
+                    value.push_back(escaped == 'n' ? '\n' : escaped == 't' ? '\t' : escaped);
+                } else value.push_back(next);
+            }
+            if (!closed) throw std::runtime_error("Unterminated string literal in expression: " + source);
+            tokens.push_back({Token::Kind::String, value});
+            continue;
+        }
+        if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
+            const auto start = i++;
+            while (i < source.size() && (std::isalnum(static_cast<unsigned char>(source[i])) || source[i] == '_')) ++i;
+            while (i + 1 < source.size() && source[i] == '.' &&
+                   (std::isalpha(static_cast<unsigned char>(source[i + 1])) || source[i + 1] == '_')) {
+                ++i;
+                while (i < source.size() && (std::isalnum(static_cast<unsigned char>(source[i])) || source[i] == '_')) ++i;
+            }
+            tokens.push_back({Token::Kind::Identifier, source.substr(start, i - start)});
+            continue;
+        }
+        if (i + 1 < source.size()) {
+            const std::string pair = source.substr(i, 2);
+            if (pair == "==" || pair == "!=" || pair == "<=" || pair == ">=" ||
+                pair == "+=" || pair == "-=" || pair == "*=" || pair == "/=" ||
+                pair == "&&" || pair == "||" || pair == "~=") {
+                tokens.push_back({Token::Kind::Symbol, pair});
+                i += 2;
+                continue;
+            }
+        }
+        if (std::string("+-*/%()!,<>").find(c) != std::string::npos) {
+            tokens.push_back({Token::Kind::Symbol, std::string(1, c)});
+            ++i;
+            continue;
+        }
+        throw std::runtime_error("Unsupported character in Indivo expression: " + std::string(1, c));
+    }
+    tokens.push_back({Token::Kind::End, {}});
+    return tokens;
+}
+
+double as_number(const Value& value) {
+    if (const auto* n = std::get_if<double>(&value)) return *n;
+    if (const auto* b = std::get_if<bool>(&value)) return *b ? 1.0 : 0.0;
+    throw std::runtime_error("Expected a number in Indivo expression");
+}
+
+bool as_bool(const Value& value) {
+    if (const auto* b = std::get_if<bool>(&value)) return *b;
+    if (const auto* n = std::get_if<double>(&value)) return *n != 0.0;
+    if (const auto* s = std::get_if<std::string>(&value)) return !s->empty();
+    return false;
+}
+
+std::string as_string(const Value& value) {
+    if (const auto* s = std::get_if<std::string>(&value)) return *s;
+    if (const auto* b = std::get_if<bool>(&value)) return *b ? "true" : "false";
+    std::ostringstream stream;
+    stream << std::get<double>(value);
+    return stream.str();
+}
+
+SDL_Scancode key_from_name(const std::string& name) {
+    const auto upper = [&] {
+        std::string value = name;
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        return value;
+    }();
+    if (upper.size() == 1 && upper[0] >= 'A' && upper[0] <= 'Z')
+        return static_cast<SDL_Scancode>(SDL_SCANCODE_A + (upper[0] - 'A'));
+    if (upper == "SPACE") return SDL_SCANCODE_SPACE;
+    if (upper == "LEFT") return SDL_SCANCODE_LEFT;
+    if (upper == "RIGHT") return SDL_SCANCODE_RIGHT;
+    if (upper == "UP") return SDL_SCANCODE_UP;
+    if (upper == "DOWN") return SDL_SCANCODE_DOWN;
+    if (upper == "SHIFT") return SDL_SCANCODE_LSHIFT;
+    if (upper == "CTRL" || upper == "CONTROL") return SDL_SCANCODE_LCTRL;
+    if (upper == "ENTER" || upper == "RETURN") return SDL_SCANCODE_RETURN;
+    if (upper == "ESCAPE" || upper == "ESC") return SDL_SCANCODE_ESCAPE;
+    return SDL_SCANCODE_UNKNOWN;
+}
+
+struct EvalEnvironment {
+    IndivoContext& context;
+    std::unordered_map<std::string, Value> locals;
+};
+
+Value get_identifier(const std::string& name, EvalEnvironment& env) {
+    auto& c = env.context;
+    if (name == "true" || name == "True") return true;
+    if (name == "false" || name == "False") return false;
+    if (name == "nil" || name == "None") return 0.0;
+    if (name == "dt" || name == "delta_time") return static_cast<double>(c.delta_time);
+    if (name == "self.name") return c.object_name;
+    if (name == "self.x" || name == "self.position.x" || name == "self.transform.x") return c.x ? *c.x : 0.0;
+    if (name == "self.y" || name == "self.position.y" || name == "self.transform.y") return c.y ? *c.y : 0.0;
+    if (name == "self.width" || name == "self.size.x") return c.width ? *c.width : 0.0;
+    if (name == "self.height" || name == "self.size.y") return c.height ? *c.height : 0.0;
+    if (name == "self.velocity_x" || name == "self.velocity.x" || name == "self.linear_velocity.x") return c.velocity_x ? *c.velocity_x : 0.0;
+    if (name == "self.velocity_y" || name == "self.velocity.y" || name == "self.linear_velocity.y") return c.velocity_y ? *c.velocity_y : 0.0;
+    if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
+        return c.grounded ? *c.grounded : false;
+    const auto found = env.locals.find(name);
+    if (found != env.locals.end()) return found->second;
+    throw std::runtime_error("Unknown Indivo value: " + name);
+}
+
+void set_identifier(const std::string& name, const Value& value, EvalEnvironment& env) {
+    auto& c = env.context;
+    const double n = std::holds_alternative<std::string>(value) ? 0.0 : as_number(value);
+    if (name == "self.x" || name == "self.position.x" || name == "self.transform.x") { if (c.x) *c.x = static_cast<float>(n); return; }
+    if (name == "self.y" || name == "self.position.y" || name == "self.transform.y") { if (c.y) *c.y = static_cast<float>(n); return; }
+    if (name == "self.width" || name == "self.size.x") { if (c.width) *c.width = static_cast<float>(n); return; }
+    if (name == "self.height" || name == "self.size.y") { if (c.height) *c.height = static_cast<float>(n); return; }
+    if (name == "self.velocity_x" || name == "self.velocity.x" || name == "self.linear_velocity.x") { if (c.velocity_x) *c.velocity_x = static_cast<float>(n); return; }
+    if (name == "self.velocity_y" || name == "self.velocity.y" || name == "self.linear_velocity.y") { if (c.velocity_y) *c.velocity_y = static_cast<float>(n); return; }
+    if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
+        throw std::runtime_error("Grounded state is read-only");
+    if (name.rfind("self.", 0) == 0)
+        throw std::runtime_error("Unknown writable object property: " + name);
+    env.locals[name] = value;
+}
+
+class ExpressionParser {
+public:
+    ExpressionParser(const std::string& source, EvalEnvironment& environment)
+        : tokens_(tokenize(source)), env_(environment) {}
+
+    Value evaluate() {
+        auto result = parse_or();
+        if (peek().kind != Token::Kind::End)
+            throw std::runtime_error("Unexpected token in expression: " + peek().text);
+        return result;
+    }
+
+private:
+    std::vector<Token> tokens_;
+    std::size_t position_ = 0;
+    EvalEnvironment& env_;
+
+    const Token& peek() const { return tokens_[position_]; }
+    bool take(const std::string& text) {
+        if (peek().text == text) { ++position_; return true; }
+        return false;
+    }
+    Token consume() {
+        Token token = peek();
+        if (token.kind != Token::Kind::End) ++position_;
+        return token;
+    }
+
+    Value parse_or() {
+        Value left = parse_and();
+        while (take("or") || take("||")) {
+            const auto right = parse_and();
+            left = as_bool(left) || as_bool(right);
+        }
+        return left;
+    }
+    Value parse_and() {
+        Value left = parse_compare();
+        while (take("and") || take("&&")) {
+            const auto right = parse_compare();
+            left = as_bool(left) && as_bool(right);
+        }
+        return left;
+    }
+    Value parse_compare() {
+        Value left = parse_add();
+        while (peek().text == "==" || peek().text == "!=" || peek().text == "~=" ||
+               peek().text == "<" || peek().text == ">" || peek().text == "<=" || peek().text == ">=") {
+            const auto op = consume().text;
+            const Value right = parse_add();
+            bool result = false;
+            if (op == "==" || op == "!=" || op == "~=") {
+                const bool equal = left.index() == right.index()
+                    ? (std::holds_alternative<double>(left) ? std::get<double>(left) == std::get<double>(right)
+                       : std::holds_alternative<bool>(left) ? std::get<bool>(left) == std::get<bool>(right)
+                       : std::get<std::string>(left) == std::get<std::string>(right))
+                    : (as_number(left) == as_number(right));
+                result = op == "==" ? equal : !equal;
+            } else if (std::holds_alternative<std::string>(left) && std::holds_alternative<std::string>(right)) {
+                const auto a = std::get<std::string>(left), b = std::get<std::string>(right);
+                if (op == "<") result = a < b; else if (op == ">") result = a > b;
+                else if (op == "<=") result = a <= b; else result = a >= b;
+            } else {
+                const double a = as_number(left), b = as_number(right);
+                if (op == "<") result = a < b; else if (op == ">") result = a > b;
+                else if (op == "<=") result = a <= b; else result = a >= b;
+            }
+            left = result;
+        }
+        return left;
+    }
+    Value parse_add() {
+        Value left = parse_multiply();
+        while (peek().text == "+" || peek().text == "-") {
+            const auto op = consume().text;
+            Value right = parse_multiply();
+            if (op == "+" && (std::holds_alternative<std::string>(left) || std::holds_alternative<std::string>(right)))
+                left = as_string(left) + as_string(right);
+            else left = op == "+" ? as_number(left) + as_number(right) : as_number(left) - as_number(right);
+        }
+        return left;
+    }
+    Value parse_multiply() {
+        Value left = parse_unary();
+        while (peek().text == "*" || peek().text == "/" || peek().text == "%") {
+            const auto op = consume().text;
+            const double a = as_number(left), b = as_number(parse_unary());
+            if ((op == "/" || op == "%") && b == 0.0) throw std::runtime_error("Division by zero in Indivo script");
+            if (op == "*") left = a * b;
+            else if (op == "/") left = a / b;
+            else left = std::fmod(a, b);
+        }
+        return left;
+    }
+    Value parse_unary() {
+        if (take("not") || take("!")) return !as_bool(parse_unary());
+        if (take("-")) return -as_number(parse_unary());
+        if (take("+")) return as_number(parse_unary());
+        return parse_primary();
+    }
+
+    Value call(const std::string& name, const std::vector<Value>& args) {
+        auto arg_string = [&](std::size_t index) -> std::string {
+            if (index >= args.size()) throw std::runtime_error("Missing argument for " + name);
+            return as_string(args[index]);
+        };
+        auto arg_number = [&](std::size_t index) -> double {
+            if (index >= args.size()) throw std::runtime_error("Missing argument for " + name);
+            return as_number(args[index]);
+        };
+        auto key_state = [&](std::size_t index, bool previous) -> bool {
+            const auto code = key_from_name(arg_string(index));
+            if (code == SDL_SCANCODE_UNKNOWN) return false;
+            const auto* keys = previous ? env_.context.keys_previous : env_.context.keys_down;
+            return keys && keys[code];
+        };
+        if (name == "Input.is_key_down" || name == "Input.key_down" || name == "Input.pressed")
+            return key_state(0, false);
+        if (name == "Input.just_pressed" || name == "Input.was_pressed")
+            return key_state(0, false) && !key_state(0, true);
+        if (name == "Input.axis" || name == "Input.get_axis") {
+            const bool negative = key_state(0, false);
+            const bool positive = key_state(1, false);
+            return static_cast<double>((positive ? 1 : 0) - (negative ? 1 : 0));
+        }
+        if (name == "Math.abs" || name == "math.abs" || name == "abs") return std::abs(arg_number(0));
+        if (name == "Math.min" || name == "math.min" || name == "min") return std::min(arg_number(0), arg_number(1));
+        if (name == "Math.max" || name == "math.max" || name == "max") return std::max(arg_number(0), arg_number(1));
+        if (name == "print") {
+            for (std::size_t i = 0; i < args.size(); ++i) {
+                if (i) std::cout << ' ';
+                std::cout << as_string(args[i]);
+            }
+            std::cout << '\n';
+            return 0.0;
+        }
+        throw std::runtime_error("Unknown Indivo function: " + name);
+    }
+
+    Value parse_primary() {
+        if (take("(")) {
+            Value value = parse_or();
+            if (!take(")")) throw std::runtime_error("Expected ')' in Indivo expression");
+            return value;
+        }
+        const Token token = consume();
+        if (token.kind == Token::Kind::Number) return std::stod(token.text);
+        if (token.kind == Token::Kind::String) return token.text;
+        if (token.kind != Token::Kind::Identifier)
+            throw std::runtime_error("Expected a value in Indivo expression");
+
+        if (take("(")) {
+            std::vector<Value> args;
+            if (!take(")")) {
+                do { args.push_back(parse_or()); } while (take(","));
+                if (!take(")")) throw std::runtime_error("Expected ')' after function arguments");
+            }
+            return call(token.text, args);
+        }
+        return get_identifier(token.text, env_);
+    }
+};
+
+Value evaluate(const std::string& expression, EvalEnvironment& environment) {
+    return ExpressionParser(expression, environment).evaluate();
+}
+
+void execute(const std::vector<Statement>& statements, EvalEnvironment& environment) {
+    for (const auto& statement : statements) {
+        if (statement.kind == Statement::Kind::Assign) {
+            Value value = evaluate(statement.expression, environment);
+            if (statement.op != "=") {
+                const Value previous = get_identifier(statement.target, environment);
+                const double a = as_number(previous), b = as_number(value);
+                if (statement.op == "+=") value = a + b;
+                else if (statement.op == "-=") value = a - b;
+                else if (statement.op == "*=") value = a * b;
+                else if (statement.op == "/=") {
+                    if (b == 0.0) throw std::runtime_error("Division by zero in assignment");
+                    value = a / b;
+                }
+            }
+            set_identifier(statement.target, value, environment);
+        } else if (statement.kind == Statement::Kind::Expression) {
+            evaluate(statement.expression, environment);
+        } else {
+            bool handled = false;
+            for (const auto& branch : statement.branches) {
+                if (as_bool(evaluate(branch.condition, environment))) {
+                    execute(branch.body, environment);
+                    handled = true;
+                    break;
+                }
+            }
+            if (!handled) execute(statement.else_body, environment);
+        }
+    }
+}
+
+std::vector<std::string> split_lines(const std::string& source) {
+    std::vector<std::string> lines;
+    std::istringstream input(source);
+    std::string line;
+    while (std::getline(input, line)) lines.push_back(line);
+    return lines;
+}
+} // namespace
+
+struct IndivoScript::Impl {
+    std::filesystem::path source_path;
+    std::vector<Statement> start_nodes;
+    std::vector<Statement> update_nodes;
+    bool has_start = false;
+    bool started = false;
+};
+
+IndivoScript::IndivoScript(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+IndivoScript::~IndivoScript() = default;
+IndivoScript::IndivoScript(IndivoScript&&) noexcept = default;
+IndivoScript& IndivoScript::operator=(IndivoScript&&) noexcept = default;
+
+std::unique_ptr<IndivoScript> IndivoScript::load(const std::filesystem::path& path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("Cannot open Indivo script: " + path.string());
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    const auto source_lines = split_lines(buffer.str());
+
+    bool lua_style = false;
+    for (const auto& line : source_lines) {
+        const auto clean = trim(remove_comment(line));
+        if ((starts_with(clean, "function ") || starts_with(clean, "local function ")) &&
+            clean.find(':') == std::string::npos) {
+            lua_style = true;
+            break;
+        }
+    }
+
+    auto get_body = [&](const std::string& callback) {
+        return lua_style ? extract_lua_function(source_lines, callback)
+                         : extract_python_function(source_lines, callback);
+    };
+
+    auto impl = std::make_unique<Impl>();
+    impl->source_path = path;
+    auto start_lines = get_body("start");
+    if (start_lines.empty()) start_lines = get_body("on_start");
+    impl->has_start = !start_lines.empty();
+    if (impl->has_start) {
+        std::size_t index = 0;
+        impl->start_nodes = parse_block(start_lines, index, 0);
+    }
+
+    auto update_lines = get_body("update");
+    if (update_lines.empty()) update_lines = get_body("on_update");
+    if (update_lines.empty())
+        throw std::runtime_error("Indivo script must define update(self, dt) or on_update(self, dt): " + path.string());
+    std::size_t index = 0;
+    impl->update_nodes = parse_block(update_lines, index, 0);
+    if (index != update_lines.size())
+        throw std::runtime_error("Could not parse all statements in Indivo script: " + path.string());
+
+    return std::unique_ptr<IndivoScript>(new IndivoScript(std::move(impl)));
+}
+
+void IndivoScript::start(IndivoContext& context) {
+    if (!impl_ || impl_->started) return;
+    impl_->started = true;
+    if (impl_->has_start) {
+        context.delta_time = 0.0f;
+        EvalEnvironment environment{context, {}};
+        execute(impl_->start_nodes, environment);
+    }
+}
+
+void IndivoScript::update(IndivoContext& context, float delta_time) {
+    if (!impl_) return;
+    context.delta_time = delta_time;
+    EvalEnvironment environment{context, {}};
+    execute(impl_->update_nodes, environment);
+}
+
+const std::filesystem::path& IndivoScript::path() const {
+    return impl_->source_path;
+}
