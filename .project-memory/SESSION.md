@@ -9,24 +9,26 @@
 - Public repository.
 
 ## Current user priority
-- Build a standalone runtime that can load and launch game projects first.
-- Do not prioritize the visual editor yet; defer its UI and authoring panels.
+Implement the first real Indivo runtime slice combining Python-like syntax, Luau-like constructs and CSS-like styles. Keep it universal and project-data driven; do not bind functionality to a sample object's name.
 
-## Actions in this session
-- Read the existing architecture, roadmap and session notes from GitHub.
-- Updated the architecture and roadmap to put project loading and standalone runtime first.
-- Repository source implementation has not yet been inspected or added in this session.
+## Changes committed in this session
+- Added `src/indivo.hpp` and `src/indivo.cpp`: C++ interpreter for `.indivo` scripts, with `start` / `update` callbacks, expression evaluation, local variables, arithmetic, boolean/comparison expressions, assignments, conditionals, input and math functions. Accepts a Python-like `def`/indentation form and Luau-shaped `function`/`local`/`if then`/`end` form.
+- Added `src/indivo_style.hpp` and `src/indivo_style.cpp`: CSS-like style parser for `.ivstyle` files, class and universal selectors, color and opacity declarations.
+- Reworked `src/main.cpp`: removed hardcoded `KeyboardController` execution; scripts are attached through each object's `IndivoScript` component and loaded from project-relative paths.
+- Updated CMake to compile the new modules.
+- Updated `test/scenes/main.scene.json`; added `test/scripts/player.indivo` (Python-like), `test/scripts/crate.indivo` (Luau-shaped), and `test/styles/game.ivstyle`.
+- Added `docs/INDIVO_V0_1.md` documenting syntax, APIs and limitations.
 
 ## Validation
-- Existing architecture, roadmap and session files were successfully fetched from GitHub.
-- Documentation updates are being committed; no code build or tests have been run.
-- Do not claim a working runtime until source exists and an actual build/run has been verified.
+- GitHub Actions workflow `runtime-windows.yml` is configured to build and package the runtime on Windows.
+- Several push-triggered builds were queued while files were committed. Inspect the latest run and its job logs before claiming compilation success.
+- This session's container cannot resolve github.com directly, so a local configure/build could not be run here.
+- Do not claim that a Windows EXE was run interactively; the CI workflow only builds and packages it.
 
 ## Next steps
-1. Inspect the repository root and current source tree.
-2. Choose a minimal project manifest/scene format and document the runtime launch contract.
-3. Add a minimal C++ runtime executable that accepts a project folder/path.
-4. Add a small example project and automated Windows build/smoke test.
+1. Inspect latest Windows workflow run; fix any compile or CMake failures.
+2. Add script parser tests and run the test project on Windows.
+3. Continue the language only after v0.1 behavior is build-tested.
 
-## Continuation prompt
-Continue `.project-memory/` as project context. First inspect current repository files and latest branch state; treat code as authoritative if it differs from notes. Preserve user work and verify all changes with actual build/test commands. Report what is and is not verified.
+## Continuation rule
+Before changing code, fetch the current branch files and verify their latest SHAs. Preserve the universal/data-driven requirement.
