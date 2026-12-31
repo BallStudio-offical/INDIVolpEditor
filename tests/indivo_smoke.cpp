@@ -1,4 +1,6 @@
 #include "indivo.hpp"
+#include <SDL3/SDL.h>
+#include <stdexcept>
 
 #include <cassert>
 #include <filesystem>
