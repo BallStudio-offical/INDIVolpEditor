@@ -1,0 +1,105 @@
+{
+  "background": [
+    28,
+    18,
+    42
+  ],
+  "gravity": 900,
+  "styles": [
+    "styles/game.ivstyle"
+  ],
+  "objects": [
+    {
+      "id": "level2_ground",
+      "name": "Ground",
+      "class": "ground",
+      "tag": "ground",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            620
+          ],
+          "size": [
+            1280,
+            100
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            65,
+            78,
+            95
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static"
+        },
+        "BoxCollider2D": {}
+      }
+    },
+    {
+      "id": "level2_player",
+      "name": "Player",
+      "class": "player",
+      "tag": "player",
+      "components": {
+        "Transform": {
+          "position": [
+            120,
+            556
+          ],
+          "size": [
+            64,
+            64
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            255,
+            190,
+            65
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "dynamic",
+          "gravity_scale": 1
+        },
+        "BoxCollider2D": {},
+        "IndivoScript": {
+          "source": "scripts/player.indivo"
+        }
+      }
+    },
+    {
+      "id": "level2_platform",
+      "name": "High Platform",
+      "class": "platform",
+      "tag": "platform",
+      "components": {
+        "Transform": {
+          "position": [
+            700,
+            480
+          ],
+          "size": [
+            280,
+            24
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            70,
+            170,
+            120
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "static"
+        },
+        "BoxCollider2D": {}
+      }
+    }
+  ],
+  "prefabs": {}
+}
