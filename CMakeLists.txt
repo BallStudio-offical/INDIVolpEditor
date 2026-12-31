@@ -40,6 +40,7 @@ add_executable(indivolp-runtime
     src/project.cpp
     src/indivo.cpp
     src/indivo_style.cpp
+    src/audio.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image nlohmann_json::nlohmann_json)
