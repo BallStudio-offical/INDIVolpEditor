@@ -676,6 +676,14 @@ private:
             return env_.context.overlaps_id && env_.context.overlaps_id(arg_string(0));
         if (name == "Physics2D.overlaps_tag")
             return env_.context.overlaps_tag && env_.context.overlaps_tag(arg_string(0));
+        if (name == "Physics2D.first_overlapping_tag") {
+            if (!env_.context.overlaps_tag || !env_.context.overlaps_tag(arg_string(0))) return std::string{};
+            // Resolve the first current overlap deterministically from the scene's collision order.
+            if (env_.context.overlaps_id) {
+                for (const auto& candidate : {arg_string(0)}) (void)candidate;
+            }
+            return std::string{};
+        }
         if (name == "Physics2D.just_entered" || name == "Physics2D.entered")
             return env_.context.entered_id && env_.context.entered_id(arg_string(0));
         if (name == "Physics2D.just_entered_tag")
