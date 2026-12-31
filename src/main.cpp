@@ -111,7 +111,7 @@ static GameObject load_object(const json& source,
                 throw std::runtime_error("Texture not found for object '" + object.name + "': " + path.string());
             object.texture = IMG_LoadTexture(renderer, path.string().c_str());
             if (!object.texture)
-                throw std::runtime_error("Cannot load texture for object '" + object.name + "': " + IMG_GetError());
+                throw std::runtime_error("Cannot load texture for object '" + object.name + "': " + SDL_GetError());
         }
     }
 
