@@ -20,6 +20,7 @@ struct IndivoContext {
     const bool* keys_down = nullptr;
     const bool* keys_previous = nullptr;
     const bool* mouse_down = nullptr;
+    const bool* mouse_previous = nullptr;
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
     std::string object_id;
