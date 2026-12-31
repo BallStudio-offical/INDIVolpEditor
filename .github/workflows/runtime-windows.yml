@@ -1,25 +1,33 @@
-name: Runtime Windows Build
-
+name: INDIVolp 2D Runtime Windows Build
 on:
   push:
     branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
       - name: Configure
         run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --config Release --parallel
-      - name: Upload runtime
-        uses: actions/upload-artifact@v4
+      - name: Package runtime and test project
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/Release/indivolp-runtime.exe package/
+          Copy-Item -Recurse test package/test
+          @'
+          @echo off
+          cd /d "%~dp0"
+          echo Starting INDIVolp 2D test project...
+          indivolp-runtime.exe test
+          if errorlevel 1 pause
+          '@ | Set-Content -Encoding ASCII package/start_test.bat
+          Compress-Archive -Path package/* -DestinationPath INDIVolp-2D-Windows-x64.zip -Force
+      - uses: actions/upload-artifact@v4
         with:
-          name: INDIVolpRuntime-Windows-x64
-          path: build/Release/indivolp-runtime.exe
+          name: INDIVolp-2D-Windows-x64
+          path: INDIVolp-2D-Windows-x64.zip
           if-no-files-found: error
