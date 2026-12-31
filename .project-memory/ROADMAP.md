@@ -2,27 +2,31 @@
 
 Tasks below are planning items, not claims of completed implementation.
 
-## Now
-1. **Establish project documentation**
-   - Acceptance: repository contains project overview, architecture outline, decision log, issue ledger, roadmap and session handoff.
-2. **Choose the initial technical foundation**
-   - Acceptance: user-approved UI framework, build system, compiler/toolchain baseline and initial rendering strategy are documented.
-3. **Create a minimal repository scaffold**
-   - Acceptance: a clean Windows x64 build can configure and compile a minimal editor/runtime shell; exact commands and results are recorded.
+## Now — standalone runtime
+1. **Define the project format and launch contract**
+   - Acceptance: a project folder has a documented manifest, entry scene, asset locations and version field; runtime can identify and validate it.
+2. **Create the C++ runtime foundation**
+   - Acceptance: Windows x64 runtime executable builds and accepts a project path as an argument.
+3. **Implement project loading and diagnostics**
+   - Acceptance: runtime reads project settings, reports invalid/missing files clearly and exits safely on errors.
+4. **Implement scene/object loading**
+   - Acceptance: runtime loads a minimal scene and instantiates its objects/components from data.
+5. **Add the runtime loop and first rendering path**
+   - Acceptance: a minimal project launches in a separate window and updates/render frames.
+6. **Add automated Windows build and smoke tests**
+   - Acceptance: GitHub Actions builds the runtime and tests project validation/loading.
 
-## Next
-- Define project and scene serialization.
-- Define engine/editor module boundaries.
-- Create minimal editor shell with hierarchy, inspector, console and event log.
-- Establish automated build and test workflow.
-- Prototype a minimal 2D scene and a minimal 3D scene.
+## Deferred
+- Visual editor shell, hierarchy, inspector, console panels and visual scene authoring.
+- Visual animation and HUD/menu authoring tools.
+- Editor docking/customization and editor plugin system.
 
 ## Later
-- Physics, animation, prefabs, terrain and visual UI authoring.
-- Asset import pipeline and resource manager.
-- Indivo language implementation.
+- Full 2D/3D rendering and physics capabilities.
+- Audio, animation, prefabs, terrain and asset import pipeline.
+- Indivo language and debugger.
+- Debug/Development/Release packaging and Standalone EXE distribution.
 - MCP integration and permission model.
-- Packaging and distribution refinements.
 
 ## Priority note
-The user asked to avoid excessive questionnaires. Resolve decisions incrementally, asking only one focused question when it blocks implementation.
+The user explicitly clarified that the current requirement is project launching, not a visual editor. Do not spend the first milestone building editor UI. Avoid excessive questionnaires; ask one focused question only when it blocks implementation.
