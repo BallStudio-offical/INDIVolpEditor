@@ -176,9 +176,14 @@ int main(int argc, char** argv) {
 
         int width = 1280;
         int height = 720;
-        const auto settings_path = project.root / "exprsettigs.json";
+        // Prefer the correctly named settings.json. Keep the historical typo
+        // as a fallback so older projects remain loadable.
+        auto settings_path = project.root / "settings.json";
+        if (!std::filesystem::is_regular_file(settings_path))
+            settings_path = project.root / "exprsettigs.json";
         if (std::filesystem::is_regular_file(settings_path)) {
             std::ifstream settings_file(settings_path);
+            if (!settings_file) throw std::runtime_error("Cannot open project settings: " + settings_path.string());
             json settings;
             settings_file >> settings;
             width = std::clamp(settings.value("width", width), 320, 7680);
