@@ -94,7 +94,8 @@
         "IndivoScript": {
           "source": "scripts/player.indivo"
         }
-      }
+      },
+      "tag": "player"
     },
     {
       "name": "Crate",
@@ -125,7 +126,69 @@
         "IndivoScript": {
           "source": "scripts/crate.indivo"
         }
+      },
+      "tag": "crate"
+    }
+  ],
+  "prefabs": {
+    "coin": {
+      "name": "Coin",
+      "tag": "coin",
+      "class": "coin",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0
+          ],
+          "size": [
+            22,
+            22
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            255,
+            220,
+            75
+          ]
+        },
+        "BoxCollider2D": {
+          "is_trigger": true
+        }
+      }
+    },
+    "enemy": {
+      "name": "PatrolEnemy",
+      "tag": "enemy",
+      "class": "enemy",
+      "components": {
+        "Transform": {
+          "position": [
+            0,
+            0
+          ],
+          "size": [
+            42,
+            42
+          ]
+        },
+        "SpriteRenderer": {
+          "color": [
+            235,
+            90,
+            95
+          ]
+        },
+        "Rigidbody2D": {
+          "body_type": "dynamic",
+          "gravity_scale": 0,
+          "velocity_x": -75
+        },
+        "BoxCollider2D": {
+          "is_trigger": true
+        }
       }
     }
-  ]
+  }
 }
