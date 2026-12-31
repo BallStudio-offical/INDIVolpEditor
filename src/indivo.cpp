@@ -29,12 +29,16 @@ struct Branch {
 };
 
 struct Statement {
-    enum class Kind { Assign, Expression, If };
+    enum class Kind { Assign, Expression, If, While, ForRange };
     Kind kind = Kind::Expression;
     int line = 0;
     std::string target;
     std::string op;
     std::string expression;
+    std::string iterator;
+    std::string range_start;
+    std::string range_end;
+    std::string range_step;
     std::vector<Branch> branches;
     std::vector<Statement> else_body;
 };
@@ -158,9 +162,39 @@ std::vector<SourceLine> extract_lua_function(const std::vector<std::string>& lin
             ++block_depth;
             continue;
         }
-        if (starts_with(normalized, "while ") || starts_with(normalized, "for ")) {
-            throw std::runtime_error("Indivo v0.1 does not support while/for loops yet (line " +
-                                     std::to_string(i + 1) + ")");
+        if (starts_with(normalized, "while ") && normalized.size() >= 3 &&
+            normalized.substr(normalized.size() - 3) == "do") {
+            normalized = trim(normalized.substr(0, normalized.size() - 2)) + ":";
+            result.push_back({block_depth, static_cast<int>(i + 1), normalized});
+            ++block_depth;
+            continue;
+        }
+        if (starts_with(normalized, "for ")) {
+            // Numeric Luau loop: for i = first, last [, step] do. The upper bound is inclusive.
+            const auto eq = normalized.find('=');
+            const auto do_pos = normalized.rfind(" do");
+            if (eq == std::string::npos || do_pos == std::string::npos)
+                throw std::runtime_error("Unsupported Luau for-loop at line " + std::to_string(i + 1));
+            const auto variable = trim(normalized.substr(4, eq - 4));
+            const auto bounds = normalized.substr(eq + 1, do_pos - eq - 1);
+            std::vector<std::string> parts;
+            std::size_t begin = 0;
+            int depth = 0;
+            for (std::size_t p = 0; p <= bounds.size(); ++p) {
+                if (p < bounds.size() && bounds[p] == '(') ++depth;
+                else if (p < bounds.size() && bounds[p] == ')') --depth;
+                if (p == bounds.size() || (bounds[p] == ',' && depth == 0)) {
+                    parts.push_back(trim(bounds.substr(begin, p - begin)));
+                    begin = p + 1;
+                }
+            }
+            if (parts.size() < 2 || parts.size() > 3 || variable.empty())
+                throw std::runtime_error("Malformed Luau numeric for-loop at line " + std::to_string(i + 1));
+            const std::string step = parts.size() == 3 ? parts[2] : "1";
+            normalized = "for " + variable + " in range(" + parts[0] + ", (" + parts[1] + ") + ((" + step + ") > 0) * 1 - ((" + step + ") < 0) * 1, " + step + "):";
+            result.push_back({block_depth, static_cast<int>(i + 1), normalized});
+            ++block_depth;
+            continue;
         }
         result.push_back({block_depth, static_cast<int>(i + 1), normalized});
     }
@@ -186,6 +220,61 @@ std::vector<Statement> parse_block(const std::vector<SourceLine>& lines,
         if (line.indent < indent) break;
         if (line.indent > indent)
             throw std::runtime_error("Unexpected indentation at script line " + std::to_string(line.number));
+
+        if (starts_with(line.text, "while ")) {
+            Statement statement;
+            statement.kind = Statement::Kind::While;
+            statement.line = line.number;
+            statement.expression = condition_from_header(line.text, "while");
+            ++index;
+            if (index >= lines.size() || lines[index].indent <= indent)
+                throw std::runtime_error("Expected an indented block after while at line " + std::to_string(line.number));
+            statement.else_body = parse_block(lines, index, lines[index].indent);
+            statements.push_back(std::move(statement));
+            continue;
+        }
+
+        if (starts_with(line.text, "for ")) {
+            Statement statement;
+            statement.kind = Statement::Kind::ForRange;
+            statement.line = line.number;
+            const auto in_pos = line.text.find(" in range(");
+            const auto open_pos = in_pos == std::string::npos ? std::string::npos : in_pos + 10;
+            const auto close_pos = line.text.rfind("):");
+            if (in_pos == std::string::npos || close_pos == std::string::npos || close_pos <= open_pos)
+                throw std::runtime_error("Expected 'for name in range(start, stop[, step]):' at line " + std::to_string(line.number));
+            statement.iterator = trim(line.text.substr(4, in_pos - 4));
+            const auto args_text = line.text.substr(open_pos, close_pos - open_pos);
+            std::vector<std::string> args;
+            std::size_t begin = 0;
+            int depth = 0;
+            bool quoted = false;
+            char quote = 0;
+            for (std::size_t p = 0; p <= args_text.size(); ++p) {
+                if (p < args_text.size()) {
+                    const char ch = args_text[p];
+                    if (quoted) { if (ch == quote && (p == 0 || args_text[p-1] != '\\\\')) quoted = false; }
+                    else if (ch == '"' || ch == '\\'') { quoted = true; quote = ch; }
+                    else if (ch == '(') ++depth;
+                    else if (ch == ')') --depth;
+                }
+                if (p == args_text.size() || (args_text[p] == ',' && depth == 0 && !quoted)) {
+                    args.push_back(trim(args_text.substr(begin, p - begin)));
+                    begin = p + 1;
+                }
+            }
+            if (statement.iterator.empty() || args.size() < 2 || args.size() > 3)
+                throw std::runtime_error("Malformed range loop at line " + std::to_string(line.number));
+            statement.range_start = args[0];
+            statement.range_end = args[1];
+            statement.range_step = args.size() == 3 ? args[2] : "1";
+            ++index;
+            if (index >= lines.size() || lines[index].indent <= indent)
+                throw std::runtime_error("Expected an indented block after for at line " + std::to_string(line.number));
+            statement.else_body = parse_block(lines, index, lines[index].indent);
+            statements.push_back(std::move(statement));
+            continue;
+        }
 
         if (starts_with(line.text, "if ")) {
             Statement statement;
@@ -396,6 +485,12 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "nil" || name == "None") return 0.0;
     if (name == "dt" || name == "delta_time") return static_cast<double>(c.delta_time);
     if (name == "self.name") return c.object_name;
+    if (name == "self.id") return c.object_id;
+    if (name == "self.tag") return c.object_tag;
+    if (name == "Input.mouse_x") return static_cast<double>(c.mouse_x);
+    if (name == "Input.mouse_y") return static_cast<double>(c.mouse_y);
+    if (name == "Time.elapsed") return c.elapsed_time;
+    if (name == "Time.delta") return c.delta_time;
     if (name == "self.x" || name == "self.position.x" || name == "self.transform.x") return c.x ? *c.x : 0.0;
     if (name == "self.y" || name == "self.position.y" || name == "self.transform.y") return c.y ? *c.y : 0.0;
     if (name == "self.width" || name == "self.size.x") return c.width ? *c.width : 0.0;
@@ -406,6 +501,11 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
         return c.grounded ? *c.grounded : false;
     const auto found = env.locals.find(name);
     if (found != env.locals.end()) return found->second;
+    if (name.rfind("self.", 0) == 0 && c.fields) {
+        const auto field = c.fields->find(name.substr(5));
+        if (field != c.fields->end()) return field->second;
+        return 0.0;
+    }
     throw std::runtime_error("Unknown Indivo value: " + name);
 }
 
@@ -420,8 +520,11 @@ void set_identifier(const std::string& name, const Value& value, EvalEnvironment
     if (name == "self.velocity_y" || name == "self.velocity.y" || name == "self.linear_velocity.y") { if (c.velocity_y) *c.velocity_y = static_cast<float>(n); return; }
     if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
         throw std::runtime_error("Grounded state is read-only");
-    if (name.rfind("self.", 0) == 0)
-        throw std::runtime_error("Unknown writable object property: " + name);
+    if (name.rfind("self.", 0) == 0) {
+        if (!c.fields) throw std::runtime_error("Persistent fields are unavailable");
+        (*c.fields)[name.substr(5)] = value;
+        return;
+    }
     env.locals[name] = value;
 }
 
@@ -553,6 +656,79 @@ private:
         if (name == "Math.abs" || name == "math.abs" || name == "abs") return std::abs(arg_number(0));
         if (name == "Math.min" || name == "math.min" || name == "min") return std::min(arg_number(0), arg_number(1));
         if (name == "Math.max" || name == "math.max" || name == "max") return std::max(arg_number(0), arg_number(1));
+        if (name == "Math.clamp" || name == "math.clamp" || name == "clamp")
+            return std::clamp(arg_number(0), arg_number(1), arg_number(2));
+        if (name == "Math.lerp" || name == "math.lerp" || name == "lerp")
+            return arg_number(0) + (arg_number(1) - arg_number(0)) * arg_number(2);
+        if (name == "Math.floor" || name == "math.floor") return std::floor(arg_number(0));
+        if (name == "Math.ceil" || name == "math.ceil") return std::ceil(arg_number(0));
+        if (name == "Math.round" || name == "math.round") return std::round(arg_number(0));
+        if (name == "Math.sqrt" || name == "math.sqrt") return std::sqrt(std::max(0.0, arg_number(0)));
+        if (name == "Math.sin" || name == "math.sin") return std::sin(arg_number(0));
+        if (name == "Math.cos" || name == "math.cos") return std::cos(arg_number(0));
+        if (name == "Math.pi" || name == "math.pi") return 3.14159265358979323846;
+        if (name == "Random.range" || name == "random.range" || name == "Random.number") {
+            if (env_.context.random_range) return env_.context.random_range(arg_number(0), arg_number(1));
+            return arg_number(0);
+        }
+
+        if (name == "Physics2D.overlaps" || name == "Physics2D.is_overlapping")
+            return env_.context.overlaps_id && env_.context.overlaps_id(arg_string(0));
+        if (name == "Physics2D.overlaps_tag")
+            return env_.context.overlaps_tag && env_.context.overlaps_tag(arg_string(0));
+        if (name == "Physics2D.just_entered" || name == "Physics2D.entered")
+            return env_.context.entered_id && env_.context.entered_id(arg_string(0));
+        if (name == "Physics2D.just_entered_tag")
+            return env_.context.entered_tag && env_.context.entered_tag(arg_string(0));
+        if (name == "Physics2D.overlap_count")
+            return env_.context.overlap_count ? static_cast<double>(env_.context.overlap_count()) : 0.0;
+
+        if (name == "Scene.exists" || name == "Scene.has_object")
+            return env_.context.object_exists && env_.context.object_exists(arg_string(0));
+        if (name == "Scene.spawn") {
+            if (args.size() < 1 || args.size() > 3) throw std::runtime_error("Scene.spawn(prefab[, x, y]) expects 1 to 3 arguments");
+            const float x = args.size() > 1 ? static_cast<float>(arg_number(1)) : 0.0f;
+            const float y = args.size() > 2 ? static_cast<float>(arg_number(2)) : 0.0f;
+            if (!env_.context.spawn) throw std::runtime_error("Scene.spawn is unavailable");
+            return env_.context.spawn(arg_string(0), x, y);
+        }
+        if (name == "Scene.destroy") {
+            const std::string id = args.empty() ? env_.context.object_id : arg_string(0);
+            return env_.context.destroy && env_.context.destroy(id);
+        }
+        if (name == "self.destroy")
+            return env_.context.destroy && env_.context.destroy(env_.context.object_id);
+        if (name == "Scene.change_scene" || name == "Scene.load")
+        {
+            if (!env_.context.change_scene) throw std::runtime_error("Scene changes are unavailable");
+            env_.context.change_scene(arg_string(0));
+            return true;
+        }
+
+        if (name == "Timer.every" || name == "Timer.after") {
+            if (args.size() != 2) throw std::runtime_error(name + " expects (key, seconds)");
+            return env_.context.timer && env_.context.timer(arg_string(0), arg_number(1), name == "Timer.after");
+        }
+
+        if (name == "Audio.play" || name == "Audio.play_sound") {
+            if (args.empty() || args.size() > 2) throw std::runtime_error("Audio.play(path[, volume]) expects 1 or 2 arguments");
+            const float volume = args.size() > 1 ? static_cast<float>(arg_number(1)) : 1.0f;
+            if (!env_.context.play_sound) throw std::runtime_error("Audio is unavailable");
+            env_.context.play_sound(arg_string(0), volume);
+            return true;
+        }
+        if (name == "Audio.stop_all") {
+            if (env_.context.stop_sounds) env_.context.stop_sounds();
+            return true;
+        }
+        if (name == "Audio.set_volume") {
+            if (env_.context.set_audio_volume) env_.context.set_audio_volume(static_cast<float>(arg_number(0)));
+            return true;
+        }
+        if (name == "Input.mouse_down")
+            return env_.context.mouse_down && env_.context.mouse_down[0];
+        if (name == "Input.just_mouse_pressed")
+            return env_.context.mouse_down && env_.context.mouse_down[0];
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
@@ -610,6 +786,25 @@ void execute(const std::vector<Statement>& statements, EvalEnvironment& environm
             set_identifier(statement.target, value, environment);
         } else if (statement.kind == Statement::Kind::Expression) {
             evaluate(statement.expression, environment);
+        } else if (statement.kind == Statement::Kind::While) {
+            int iterations = 0;
+            while (as_bool(evaluate(statement.expression, environment))) {
+                if (++iterations > 10000)
+                    throw std::runtime_error("while loop exceeded 10000 iterations at script line " + std::to_string(statement.line));
+                execute(statement.else_body, environment);
+            }
+        } else if (statement.kind == Statement::Kind::ForRange) {
+            const double first = as_number(evaluate(statement.range_start, environment));
+            const double last = as_number(evaluate(statement.range_end, environment));
+            const double step = as_number(evaluate(statement.range_step, environment));
+            if (step == 0.0) throw std::runtime_error("range() step cannot be zero");
+            int iterations = 0;
+            for (double i = first; step > 0.0 ? i < last : i > last; i += step) {
+                if (++iterations > 10000)
+                    throw std::runtime_error("for loop exceeded 10000 iterations at script line " + std::to_string(statement.line));
+                environment.locals[statement.iterator] = i;
+                execute(statement.else_body, environment);
+            }
         } else {
             bool handled = false;
             for (const auto& branch : statement.branches) {
