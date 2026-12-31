@@ -1,31 +1,20 @@
 {
-  "background": [
-    18,
-    24,
-    38
-  ],
+  "background": [18, 24, 38],
   "gravity": 900,
+  "styles": [
+    "styles/game.ivstyle"
+  ],
   "objects": [
     {
       "name": "Ground",
-      "type": "rect",
+      "class": "ground",
       "components": {
         "Transform": {
-          "position": [
-            0,
-            620
-          ],
-          "size": [
-            1280,
-            100
-          ]
+          "position": [0, 620],
+          "size": [1280, 100]
         },
         "SpriteRenderer": {
-          "color": [
-            65,
-            78,
-            95
-          ]
+          "color": [65, 78, 95]
         },
         "Rigidbody2D": {
           "body_type": "static",
@@ -36,24 +25,14 @@
     },
     {
       "name": "Platform",
-      "type": "rect",
+      "class": "platform",
       "components": {
         "Transform": {
-          "position": [
-            360,
-            470
-          ],
-          "size": [
-            300,
-            24
-          ]
+          "position": [360, 470],
+          "size": [300, 24]
         },
         "SpriteRenderer": {
-          "color": [
-            70,
-            170,
-            120
-          ]
+          "color": [70, 170, 120]
         },
         "Rigidbody2D": {
           "body_type": "static",
@@ -64,59 +43,35 @@
     },
     {
       "name": "Player",
-      "type": "rect",
+      "class": "player",
       "components": {
         "Transform": {
-          "position": [
-            120,
-            520
-          ],
-          "size": [
-            64,
-            64
-          ]
+          "position": [120, 520],
+          "size": [64, 64]
         },
         "SpriteRenderer": {
-          "color": [
-            255,
-            190,
-            65
-          ]
+          "color": [255, 190, 65]
         },
         "Rigidbody2D": {
           "body_type": "dynamic",
           "gravity_scale": 1
         },
         "BoxCollider2D": {},
-        "KeyboardController": {
-          "left": "LEFT",
-          "right": "RIGHT",
-          "jump": "SPACE",
-          "move_speed": 260,
-          "jump_speed": 520
+        "IndivoScript": {
+          "source": "scripts/player.indivo"
         }
       }
     },
     {
       "name": "Crate",
-      "type": "rect",
+      "class": "crate",
       "components": {
         "Transform": {
-          "position": [
-            520,
-            180
-          ],
-          "size": [
-            56,
-            56
-          ]
+          "position": [520, 180],
+          "size": [56, 56]
         },
         "SpriteRenderer": {
-          "color": [
-            100,
-            165,
-            240
-          ]
+          "color": [100, 165, 240]
         },
         "Rigidbody2D": {
           "body_type": "dynamic",
