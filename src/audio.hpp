@@ -7,7 +7,7 @@
 
 class AudioEngine {
 public:
-    AudioEngine() = default;
+    AudioEngine();
     ~AudioEngine();
 
     AudioEngine(const AudioEngine&) = delete;
