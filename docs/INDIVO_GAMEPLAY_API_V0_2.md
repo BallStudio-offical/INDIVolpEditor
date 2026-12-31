@@ -1,0 +1,254 @@
+# Indivo gameplay API v0.2
+
+This document describes the gameplay-facing API currently implemented in the C++ runtime. It is an early, deliberately bounded scripting environment, not full Python, Luau, or a full physics engine.
+
+## Attaching scripts
+
+Attach one script per object through a scene component:
+
+```json
+"IndivoScript": {
+  "source": "scripts/player.indivo"
+}
+```
+
+The path is relative to the project root and is checked so it cannot escape the project folder.
+
+The runtime calls:
+- `start(self)` once when the script instance is first updated.
+- `update(self, dt)` each frame.
+
+## Object state
+
+Built-in properties:
+- `self.id` — stable object id.
+- `self.name` — display name.
+- `self.tag` — gameplay tag.
+- `self.x`, `self.y`, `self.position.x`, `self.position.y`.
+- `self.width`, `self.height`.
+- `self.velocity_x`, `self.velocity_y`, `self.velocity.x`, `self.velocity.y`.
+- `self.grounded`, `self.is_grounded`, `self.is_on_floor` — read-only contact state.
+- `dt`, `delta_time`, `Time.delta` — last frame duration.
+- `Time.elapsed` — elapsed runtime seconds.
+
+Unknown `self.some_field` fields are persistent per-object script variables. They are useful for score, health, ammunition-free game counters, states, and cooldown flags:
+
+```python
+def start(self):
+    self.score = 0
+    self.health = 3
+
+def update(self, dt):
+    if Input.just_pressed("SPACE"):
+        self.score += 10
+```
+
+Persistent fields currently support numbers, booleans, and strings. They are not arrays or general dictionaries. Local variables inside a callback are recreated for each callback invocation.
+
+## Input API
+
+Keyboard:
+- `Input.is_key_down("A")`
+- `Input.just_pressed("SPACE")`
+- `Input.axis("LEFT", "RIGHT")` — returns -1, 0, or 1.
+
+Mouse:
+- `Input.mouse_down()`
+- `Input.just_mouse_pressed()`
+- `Input.mouse_x`
+- `Input.mouse_y`
+
+Key names supported by the current input mapper include A–Z, SPACE, LEFT, RIGHT, UP, DOWN, SHIFT, CTRL, ENTER and ESCAPE.
+
+## Loops
+
+Python-like range loop:
+
+```python
+for index in range(0, 5):
+    print("item", index)
+```
+
+Luau-shaped numeric loop:
+
+```lua
+for index = 1, 5 do
+    print("item", index)
+end
+```
+
+While loop:
+
+```python
+while self.health > 0:
+    self.health -= 1
+```
+
+Loops are capped at 10,000 iterations per script execution. Hitting the limit raises a runtime error instead of locking the game forever. A `for` loop currently supports numeric `range(start, stop[, step])`; general collection iteration is not implemented. Luau numeric loop bounds are inclusive; Python-style range uses an exclusive stop, matching Python.
+
+## Collision and trigger queries
+
+Every object with a `BoxCollider2D` participates in AABB overlap detection. Use `is_trigger: true` for overlap-only interaction that should not act as a landing surface.
+
+Example component:
+
+```json
+"BoxCollider2D": {
+  "is_trigger": true
+}
+```
+
+An object can have a tag in the scene JSON:
+
+```json
+{
+  "id": "gold_coin",
+  "name": "Gold Coin",
+  "tag": "coin",
+  "components": {}
+}
+```
+
+Collision query functions:
+- `Physics2D.overlaps("object_id")` — currently overlapping this object?
+- `Physics2D.overlaps_tag("coin")` — overlapping any object with this tag?
+- `Physics2D.first_overlapping_tag("coin")` — id of the first matching overlap, or an empty string.
+- `Physics2D.just_entered("object_id")` — overlap began this frame.
+- `Physics2D.just_entered_tag("coin")` — a matching tagged overlap began this frame.
+- `Physics2D.overlap_count()` — number of current overlaps.
+
+These are AABB queries, not a complete collision solver. The current solid response is limited to dynamic bodies landing on top of static/kinematic colliders; side collision response, collision layers, masks, continuous collision detection, joints, and a full contact event system are not implemented yet.
+
+## Spawning and deleting objects
+
+Define reusable object templates in the scene's top-level `prefabs` object:
+
+```json
+{
+  "prefabs": {
+    "coin": {
+      "name": "Coin",
+      "tag": "coin",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "size": [20, 20]
+        },
+        "SpriteRenderer": {
+          "color": [255, 220, 75]
+        },
+        "BoxCollider2D": {
+          "is_trigger": true
+        }
+      }
+    }
+  }
+}
+```
+
+Spawn a new instance:
+
+```python
+coin_id = Scene.spawn("coin", 400, 300)
+```
+
+API:
+- `Scene.spawn(prefab_id, x, y)` — queue a new instance and return its generated id.
+- `Scene.exists(object_id)` — check whether an object exists.
+- `Scene.destroy(object_id)` — queue an object for deletion.
+- `Scene.destroy()` or `self.destroy()` — queue the current object for deletion.
+
+Spawns and deletions are deferred until all current object scripts have finished updating. This avoids invalidating object/script references while the runtime is iterating over the scene.
+
+## Scene changes
+
+```python
+if Input.just_pressed("N"):
+    Scene.change_scene("scenes/level2.scene.json")
+```
+
+`Scene.load(path)` is an alias for `Scene.change_scene(path)`. The path must be relative to the project root and remain inside it. The transition is applied after the current script-update pass. The new scene is parsed, its objects instantiated, and its styles applied. Active audio voices are stopped during the transition.
+
+## Timers
+
+Timers are named and owned by the object whose script calls them:
+
+```python
+if Timer.every("spawn-coin", 2.5):
+    Scene.spawn("coin", Random.range(100, 1100), 550)
+
+if Timer.after("intro-delay", 1.0):
+    print("One-time action")
+```
+
+- `Timer.every(key, seconds)` — first becomes true after the interval, then repeats.
+- `Timer.after(key, seconds)` — becomes true once after the interval, then stays false.
+- Timers survive between frames while their object remains alive.
+- Timers are reset when a scene is unloaded or the object is deleted.
+
+## Audio
+
+The current audio layer uses SDL3's built-in audio streams; no separate mixer dependency is required for the implemented WAV path.
+
+Load and play a WAV file from the project:
+
+```python
+Audio.play("assets/audio/coin.wav", 0.8)
+```
+
+Procedural tone, useful for simple effects without an audio asset:
+
+```python
+Audio.tone(880, 0.12, 0.25)
+```
+
+Other functions:
+- `Audio.stop_all()` — stop active sounds.
+- `Audio.set_volume(0.5)` — change master volume.
+
+File playback currently supports WAV through SDL_LoadWAV. MP3, OGG, streamed music, looping music controls, audio buses, spatial attenuation and per-object 3D audio are not implemented yet. Multiple audio streams can be bound to the same SDL playback device; SDL mixes the bound streams.
+
+Audio is optional at startup. If no playback device exists, the rest of the game can still run silently; attempting to play sound reports an audio-device error.
+
+## Math and random values
+
+- `Math.abs(x)`
+- `Math.min(a, b)`, `Math.max(a, b)`
+- `Math.clamp(value, min, max)`
+- `Math.lerp(a, b, t)`
+- `Math.floor(x)`, `Math.ceil(x)`, `Math.round(x)`
+- `Math.sqrt(x)`, `Math.sin(x)`, `Math.cos(x)`
+- `Math.pi`
+- `Random.range(min, max)`
+
+Angles for trigonometric functions use radians.
+
+## Example: collecting a coin
+
+```python
+def start(self):
+    self.score = 0
+
+def update(self, dt):
+    if Physics2D.just_entered_tag("coin"):
+        coin_id = Physics2D.first_overlapping_tag("coin")
+        if coin_id != "":
+            Scene.destroy(coin_id)
+            self.score += 10
+            Audio.tone(880, 0.1, 0.25)
+            print("Score:", self.score)
+```
+
+## Current limits
+
+Indivo is still a small built-in interpreter:
+- No user-defined helper functions beyond `start` and `update`.
+- No general arrays, tables, dictionaries, or user classes.
+- No modules or imports.
+- No `break` / `continue` yet.
+- No async tasks.
+- Persistent `self` fields only support numbers, booleans, and strings.
+- No automatic type checker or bytecode/native compilation.
+- Scene objects are still described in JSON rather than created through a visual editor.
+
+The runtime API is intended to be project-driven and universal. No API in this document relies on special names such as Player, Coin, or Enemy; those names are only sample ids, tags, or prefab keys chosen by a project.
