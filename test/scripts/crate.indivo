@@ -1,0 +1,5 @@
+-- Luau-shaped Indivo example attached to a second dynamic object.
+function update(self, dt)
+    local horizontal = Input.axis("A", "D")
+    self.velocity.x = horizontal * 90
+end
