@@ -1,4 +1,10 @@
--- Luau-shaped Indivo example attached to a second dynamic object.
+-- Luau-shaped Indivo example.
+function start(self)
+    for index = 1, 3 do
+        print("Luau loop:", index)
+    end
+end
+
 function update(self, dt)
     local horizontal = Input.axis("A", "D")
     self.velocity.x = horizontal * 90
