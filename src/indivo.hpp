@@ -42,6 +42,7 @@ struct IndivoContext {
     std::function<void(const std::string&)> change_scene;
     std::function<bool(const std::string&, double, bool)> timer;
     std::function<void(const std::string&, float)> play_sound;
+    std::function<void(float, float, float)> play_tone;
     std::function<void()> stop_sounds;
     std::function<void(float)> set_audio_volume;
     std::function<double(double, double)> random_range;
