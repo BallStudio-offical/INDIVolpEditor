@@ -1,8 +1,13 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
+#include <unordered_map>
+#include <variant>
+
+using IndivoValue = std::variant<double, bool, std::string>;
 
 struct IndivoContext {
     float* x = nullptr;
@@ -14,8 +19,30 @@ struct IndivoContext {
     bool* grounded = nullptr;
     const bool* keys_down = nullptr;
     const bool* keys_previous = nullptr;
+    const bool* mouse_down = nullptr;
+    float mouse_x = 0.0f;
+    float mouse_y = 0.0f;
+    std::string object_id;
     std::string object_name;
-    float delta_time = 0.0f;
+    std::string object_tag;
+    double delta_time = 0.0;
+    double elapsed_time = 0.0;
+    std::unordered_map<std::string, IndivoValue>* fields = nullptr;
+
+    std::function<bool(const std::string&)> overlaps_id;
+    std::function<bool(const std::string&)> overlaps_tag;
+    std::function<bool(const std::string&)> entered_id;
+    std::function<bool(const std::string&)> entered_tag;
+    std::function<int()> overlap_count;
+    std::function<bool(const std::string&)> object_exists;
+    std::function<std::string(const std::string&, float, float)> spawn;
+    std::function<bool(const std::string&)> destroy;
+    std::function<void(const std::string&)> change_scene;
+    std::function<bool(const std::string&, double, bool)> timer;
+    std::function<void(const std::string&, float)> play_sound;
+    std::function<void()> stop_sounds;
+    std::function<void(float)> set_audio_volume;
+    std::function<double(double, double)> random_range;
 };
 
 class IndivoScript {
