@@ -1,5 +1,9 @@
 {
-  "background": [18, 24, 38],
+  "background": [
+    18,
+    24,
+    38
+  ],
   "gravity": 900,
   "styles": [
     "styles/game.ivstyle"
@@ -10,11 +14,21 @@
       "class": "ground",
       "components": {
         "Transform": {
-          "position": [0, 620],
-          "size": [1280, 100]
+          "position": [
+            0,
+            620
+          ],
+          "size": [
+            1280,
+            100
+          ]
         },
         "SpriteRenderer": {
-          "color": [65, 78, 95]
+          "color": [
+            65,
+            78,
+            95
+          ]
         },
         "Rigidbody2D": {
           "body_type": "static",
@@ -28,11 +42,21 @@
       "class": "platform",
       "components": {
         "Transform": {
-          "position": [360, 470],
-          "size": [300, 24]
+          "position": [
+            360,
+            470
+          ],
+          "size": [
+            300,
+            24
+          ]
         },
         "SpriteRenderer": {
-          "color": [70, 170, 120]
+          "color": [
+            70,
+            170,
+            120
+          ]
         },
         "Rigidbody2D": {
           "body_type": "static",
@@ -46,11 +70,21 @@
       "class": "player",
       "components": {
         "Transform": {
-          "position": [120, 520],
-          "size": [64, 64]
+          "position": [
+            120,
+            520
+          ],
+          "size": [
+            64,
+            64
+          ]
         },
         "SpriteRenderer": {
-          "color": [255, 190, 65]
+          "color": [
+            255,
+            190,
+            65
+          ]
         },
         "Rigidbody2D": {
           "body_type": "dynamic",
@@ -67,17 +101,30 @@
       "class": "crate",
       "components": {
         "Transform": {
-          "position": [520, 180],
-          "size": [56, 56]
+          "position": [
+            520,
+            180
+          ],
+          "size": [
+            56,
+            56
+          ]
         },
         "SpriteRenderer": {
-          "color": [100, 165, 240]
+          "color": [
+            100,
+            165,
+            240
+          ]
         },
         "Rigidbody2D": {
           "body_type": "dynamic",
           "gravity_scale": 1
         },
-        "BoxCollider2D": {}
+        "BoxCollider2D": {},
+        "IndivoScript": {
+          "source": "scripts/crate.indivo"
+        }
       }
     }
   ]
