@@ -1,27 +1,36 @@
 # Architecture
 
-## Status
-No implementation exists in the inspected repository. This document records intended boundaries only; it is not a description of verified code.
+## Current priority
+The first milestone is a **standalone project runtime**, not a visual editor. The runtime must load and launch a game project independently. The editor UI is deferred until the runtime foundation works.
 
-## Intended high-level areas
-- **Editor:** Windows desktop UI, dockable/customizable panels, project and scene editing.
-- **Engine runtime:** Runs 2D/3D projects both embedded in the editor and as a separate application.
-- **Scene/object model:** A project-owned scene system, visual object authoring, components and prefabs.
-- **Rendering:** 2D/3D rendering, cameras, lighting, shaders, shadows and post-processing; graphics API selected automatically.
-- **Physics:** Separate 2D and 3D physics capabilities, with static/dynamic/kinematic bodies and collision/joint systems.
-- **Animation and UI:** Visual animation, HUD and menu editing, with code interfaces where specified.
-- **Scripting:** Planned Indivo language; working name and final syntax are not approved.
-- **Assets:** Import pipeline, resource manager, asset metadata and automatic packaging.
-- **Build/deployment:** Debug, Development and Release; Windows x64 Standalone EXE.
-- **MCP integration:** Optional external model/tool connections over SSE with configurable permissions.
+## Intended runtime areas
+- **Project loader:** Opens a project folder, reads its manifest/settings and validates required files.
+- **Asset/resource system:** Resolves project resources and dependencies, loads supported assets and reports missing or invalid resources.
+- **Scene system:** Reads scene data, instantiates objects and components, and manages scene lifecycle.
+- **Object/component model:** Creates runtime objects and attaches components from project data; object authoring UI is deferred.
+- **Runtime loop:** Coordinates time, input, updates, physics, rendering and shutdown.
+- **Rendering:** Runtime 2D/3D rendering, cameras, lighting, shaders, shadows and post-processing; graphics API selection is automatic where possible.
+- **Physics:** Separate 2D and 3D capabilities, with static/dynamic/kinematic bodies and collision/joint systems.
+- **Scripting:** Planned Indivo language; working name and final syntax are not approved. Runtime execution is needed before visual scripting/editor tooling.
+- **Audio:** Runtime audio playback and resource handling (implementation stack not selected).
+- **Diagnostics:** Structured errors, logs and runtime debug information.
+
+## Deferred editor areas
+- Windows desktop editor UI, dockable/customizable panels, hierarchy, inspector, scene editing and visual object authoring.
+- Visual animation, HUD/menu authoring and editor-specific tools.
+- Editor plugin interface.
+
+## Other planned areas
+- **Build/deployment:** Debug, Development and Release; Windows x64 Standalone EXE with automatic resource packaging.
+- **MCP integration:** Optional external model/tool connections over SSE with configurable permissions; not part of the first runtime milestone.
 
 ## Unknown / open architecture questions
-- UI framework, rendering backend(s), physics libraries and audio stack.
-- Runtime/editor process boundary and plugin/module ABI.
-- Scene serialization, resource identity and dependency tracking.
+- Project manifest and folder layout.
+- Scene serialization and resource identity/dependency tracking.
+- Rendering backend(s), physics libraries and audio stack.
+- Runtime executable layout and project-to-runtime launch contract.
 - Indivo parser, type checker, runtime, compiler and native interop.
 - Asset import workers, caching and packaging format.
-- MCP trust boundaries, permission prompts and sandboxing.
-- Project folder layout, save/autosave and version-control strategy.
+- Runtime sandboxing and MCP trust boundaries.
 
 Do not infer a concrete dependency or implementation from this outline.
