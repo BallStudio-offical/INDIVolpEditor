@@ -1,0 +1,17 @@
+/* Indivo style sheets use a small CSS-like subset. */
+.ground {
+    color: #414E5F;
+}
+
+.platform {
+    color: #46AA78;
+}
+
+.player {
+    color: #FFBE41;
+    opacity: 1;
+}
+
+.crate {
+    color: #64A5F0;
+}
