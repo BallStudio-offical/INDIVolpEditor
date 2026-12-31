@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(INDIVolpRuntime VERSION 0.3.0 LANGUAGES CXX)
+project(INDIVolpRuntime VERSION 0.4.0 LANGUAGES CXX)
 include(FetchContent)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,6 +33,11 @@ FetchContent_Declare(json
 )
 FetchContent_MakeAvailable(json)
 
-add_executable(indivolp-runtime src/main.cpp src/project.cpp)
+add_executable(indivolp-runtime
+    src/main.cpp
+    src/project.cpp
+    src/indivo.cpp
+    src/indivo_style.cpp
+)
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image nlohmann_json::nlohmann_json)
