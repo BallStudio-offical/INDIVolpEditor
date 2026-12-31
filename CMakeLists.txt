@@ -21,13 +21,6 @@ FetchContent_Declare(json
 )
 FetchContent_MakeAvailable(json)
 
-add_executable(indivolp-runtime
-    src/main.cpp
-    src/project.cpp
-)
+add_executable(indivolp-runtime src/main.cpp src/project.cpp)
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 nlohmann_json::nlohmann_json)
-
-if(WIN32)
-    set_target_properties(indivolp-runtime PROPERTIES WIN32_EXECUTABLE FALSE)
-endif()
