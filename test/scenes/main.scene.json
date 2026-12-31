@@ -1,0 +1,82 @@
+{
+  "background": [
+    18,
+    24,
+    38
+  ],
+  "gravity": 900,
+  "objects": [
+    {
+      "name": "Ground",
+      "type": "rect",
+      "body": "static",
+      "position": [
+        0,
+        620
+      ],
+      "size": [
+        1280,
+        100
+      ],
+      "color": [
+        65,
+        78,
+        95
+      ]
+    },
+    {
+      "name": "Platform",
+      "type": "rect",
+      "body": "static",
+      "position": [
+        360,
+        470
+      ],
+      "size": [
+        300,
+        24
+      ],
+      "color": [
+        70,
+        170,
+        120
+      ]
+    },
+    {
+      "name": "Player",
+      "type": "rect",
+      "body": "dynamic",
+      "position": [
+        120,
+        520
+      ],
+      "size": [
+        64,
+        64
+      ],
+      "color": [
+        255,
+        190,
+        65
+      ]
+    },
+    {
+      "name": "Crate",
+      "type": "rect",
+      "body": "dynamic",
+      "position": [
+        520,
+        180
+      ],
+      "size": [
+        56,
+        56
+      ],
+      "color": [
+        100,
+        165,
+        240
+      ]
+    }
+  ]
+}
