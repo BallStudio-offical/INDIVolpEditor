@@ -221,8 +221,10 @@ int main(int argc, char** argv) {
             SDL_SetRenderDrawColor(renderer, background.r, background.g, background.b, background.a);
             SDL_RenderClear(renderer);
             for (auto& object : objects) {
-                SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
-                if (object.texture) SDL_RenderTexture(renderer, object.texture, nullptr, &object.rect);
+                if (object.texture) {
+                    SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
+                    SDL_RenderTexture(renderer, object.texture, nullptr, &object.rect);
+                }
                 else {
                     SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
                     SDL_RenderFillRect(renderer, &object.rect);
