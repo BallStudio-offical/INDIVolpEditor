@@ -491,6 +491,7 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "Input.mouse_y") return static_cast<double>(c.mouse_y);
     if (name == "Time.elapsed") return c.elapsed_time;
     if (name == "Time.delta") return c.delta_time;
+    if (name == "Math.pi" || name == "math.pi") return 3.14159265358979323846;
     if (name == "self.x" || name == "self.position.x" || name == "self.transform.x") return c.x ? *c.x : 0.0;
     if (name == "self.y" || name == "self.position.y" || name == "self.transform.y") return c.y ? *c.y : 0.0;
     if (name == "self.width" || name == "self.size.x") return c.width ? *c.width : 0.0;
@@ -719,6 +720,14 @@ private:
             env_.context.play_sound(arg_string(0), volume);
             return true;
         }
+        if (name == "Audio.tone" || name == "Audio.beep") {
+            if (args.size() < 2 || args.size() > 3)
+                throw std::runtime_error("Audio.tone(frequency, duration[, volume]) expects 2 or 3 arguments");
+            const float volume = args.size() > 2 ? static_cast<float>(arg_number(2)) : 1.0f;
+            if (!env_.context.play_tone) throw std::runtime_error("Tone audio is unavailable");
+            env_.context.play_tone(static_cast<float>(arg_number(0)), static_cast<float>(arg_number(1)), volume);
+            return true;
+        }
         if (name == "Audio.stop_all") {
             if (env_.context.stop_sounds) env_.context.stop_sounds();
             return true;
@@ -730,7 +739,8 @@ private:
         if (name == "Input.mouse_down")
             return env_.context.mouse_down && env_.context.mouse_down[0];
         if (name == "Input.just_mouse_pressed")
-            return env_.context.mouse_down && env_.context.mouse_down[0];
+            return env_.context.mouse_down && env_.context.mouse_down[0] &&
+                   (!env_.context.mouse_previous || !env_.context.mouse_previous[0]);
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
