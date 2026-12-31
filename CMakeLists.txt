@@ -44,3 +44,14 @@ add_executable(indivolp-runtime
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image nlohmann_json::nlohmann_json)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(indivolp-indivo-tests
+        src/indivo.cpp
+        tests/indivo_smoke.cpp
+    )
+    target_include_directories(indivolp-indivo-tests PRIVATE src)
+    target_link_libraries(indivolp-indivo-tests PRIVATE SDL3::SDL3)
+    add_test(NAME indivolp-indivo-smoke COMMAND indivolp-indivo-tests)
+endif()
