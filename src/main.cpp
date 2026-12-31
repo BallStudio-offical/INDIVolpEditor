@@ -459,6 +459,9 @@ int main(int argc, char** argv) {
                         throw std::runtime_error("Audio file not found: " + resolved.string());
                     audio.play(resolved, volume);
                 };
+                context.play_tone = [&](float frequency, float duration, float volume) {
+                    audio.tone(frequency, duration, volume);
+                };
                 context.stop_sounds = [&]() { audio.stop_all(); };
                 context.set_audio_volume = [&](float volume) { audio.set_master_volume(volume); };
                 context.random_range = [&](double minimum, double maximum) {
