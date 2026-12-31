@@ -14,11 +14,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --config Release --parallel
       - name: Upload runtime
         uses: actions/upload-artifact@v4
         with:
-          name: indivolp-runtime-windows-x64
+          name: INDIVolpRuntime-Windows-x64
           path: build/Release/indivolp-runtime.exe
+          if-no-files-found: error
