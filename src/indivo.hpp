@@ -66,6 +66,7 @@ struct IndivoContext {
     std::function<void(const std::string&, const IndivoValue&)> save_set;
     std::function<bool(const std::string&)> save_has;
     std::function<bool(const std::string&)> save_delete;
+    std::function<void()> save_clear;
     std::function<void()> save_flush;
 };
 
