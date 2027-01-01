@@ -691,14 +691,13 @@ int main(int argc, char** argv) {
             }
 
             // Deferred scene mutations avoid invalidating object/script references mid-update.
-            for (auto& object : objects)
-                if (pending_destroy.contains(object.id) && object.texture) SDL_DestroyTexture(object.texture);
+            // Textures are shared and owned by TextureCache; deleting an object must not free them.
             std::erase_if(objects, [&](const GameObject& object) {
                 return pending_destroy.contains(object.id);
             });
 
             for (auto& request : spawn_requests) {
-                auto instance = load_object(request.data, project.root, renderer, next_id);
+                auto instance = load_object(request.data, project.root, renderer, texture_cache, next_id);
                 if (std::any_of(objects.begin(), objects.end(), [&](const GameObject& object) {
                     return object.id == instance.id;
                 })) throw std::runtime_error("Spawn generated a duplicate object id: " + instance.id);
