@@ -578,7 +578,8 @@ void set_button_state_color(IndivoStyleTarget& target, const std::string& pseudo
     if (pseudo == "hover") destination = target.button_hover_color;
     else if (pseudo == "active" || pseudo == "pressed") destination = target.button_pressed_color;
     else if (pseudo == "disabled") destination = target.button_disabled_color;
-    else if (pseudo == "normal" || pseudo.empty()) destination = target.button_normal_color;
+    else if (pseudo == "normal" || pseudo == "enabled" || pseudo.empty())
+        destination = target.button_normal_color;
     if (destination) *destination = color;
 }
 
