@@ -16,6 +16,7 @@ struct PhysicsBody2D {
     float velocity_x = 0.0f;
     float velocity_y = 0.0f;
     float gravity_scale = 1.0f;
+    float mass = 1.0f;
     float restitution = 0.0f;
     float friction = 0.0f;
     std::uint32_t layer = 1u;
