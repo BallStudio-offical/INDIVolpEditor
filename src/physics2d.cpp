@@ -172,6 +172,89 @@ bool collision_filter_allows(const PhysicsBody2D& a, const PhysicsBody2D& b) {
     return (a.mask & b.layer) != 0u && (b.mask & a.layer) != 0u;
 }
 
+std::optional<RaycastHit2D> raycast_2d(
+    const std::vector<PhysicsBody2D>& bodies,
+    float origin_x, float origin_y,
+    float direction_x, float direction_y,
+    float maximum_distance,
+    std::uint32_t layer_mask) {
+
+    if (!std::isfinite(origin_x) || !std::isfinite(origin_y) ||
+        !std::isfinite(direction_x) || !std::isfinite(direction_y) ||
+        !std::isfinite(maximum_distance) || maximum_distance < 0.0f)
+        return std::nullopt;
+
+    const float direction_length = std::hypot(direction_x, direction_y);
+    if (direction_length <= kEpsilon || maximum_distance <= 0.0f)
+        return std::nullopt;
+    direction_x /= direction_length;
+    direction_y /= direction_length;
+
+    std::optional<RaycastHit2D> nearest;
+    float nearest_distance = maximum_distance + 1.0f;
+
+    for (const auto& body : bodies) {
+        if (!body.has_collider || (layer_mask & body.layer) == 0u ||
+            body.width <= 0.0f || body.height <= 0.0f)
+            continue;
+
+        float entry = 0.0f;
+        float exit = maximum_distance;
+        float normal_x = 0.0f;
+        float normal_y = 0.0f;
+        bool missed = false;
+
+        const auto clip_axis = [&](float origin, float direction, float minimum,
+                                   float maximum, float axis_normal_x, float axis_normal_y,
+                                   float& t_entry, float& t_exit,
+                                   float& hit_normal_x, float& hit_normal_y) {
+            if (std::abs(direction) <= kEpsilon)
+                return origin >= minimum && origin <= maximum;
+
+            float first = (minimum - origin) / direction;
+            float second = (maximum - origin) / direction;
+            float first_normal_x = axis_normal_x;
+            float first_normal_y = axis_normal_y;
+            if (first > second) {
+                std::swap(first, second);
+                first_normal_x = -axis_normal_x;
+                first_normal_y = -axis_normal_y;
+            }
+
+            if (first > t_entry) {
+                t_entry = first;
+                hit_normal_x = first_normal_x;
+                hit_normal_y = first_normal_y;
+            }
+            t_exit = std::min(t_exit, second);
+            return t_entry <= t_exit;
+        };
+
+        if (!clip_axis(origin_x, direction_x, body.x, body.x + body.width,
+                       -1.0f, 0.0f, entry, exit, normal_x, normal_y))
+            missed = true;
+        if (!missed && !clip_axis(origin_y, direction_y, body.y, body.y + body.height,
+                                  0.0f, -1.0f, entry, exit, normal_x, normal_y))
+            missed = true;
+        if (missed || exit < 0.0f || entry > maximum_distance ||
+            entry >= nearest_distance)
+            continue;
+
+        const float distance = std::max(0.0f, entry);
+        RaycastHit2D hit;
+        hit.id = body.id;
+        hit.distance = distance;
+        hit.point_x = origin_x + direction_x * distance;
+        hit.point_y = origin_y + direction_y * distance;
+        hit.normal_x = normal_x;
+        hit.normal_y = normal_y;
+        nearest_distance = distance;
+        nearest = std::move(hit);
+    }
+
+    return nearest;
+}
+
 void step_physics_2d(std::vector<PhysicsBody2D>& bodies, float gravity, float delta_time) {
     if (!std::isfinite(delta_time) || delta_time <= 0.0f) return;
     if (!std::isfinite(gravity)) gravity = 0.0f;
