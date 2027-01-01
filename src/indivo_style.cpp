@@ -663,14 +663,16 @@ void apply_property(const Declaration& declaration, const ParsedSelector& select
             if (target.border_width) *target.border_width = 0.0f;
         } else {
             for (const auto& token : split_whitespace_top_level(value)) {
-                if (token == "solid") continue;
-                if (token[0] == '#' || starts_with(lower(token), "rgb(") ||
-                    starts_with(lower(token), "rgba(") || starts_with(lower(token), "hsl(") ||
-                    starts_with(lower(token), "hsla(") || lower(token) == "transparent" ||
-                    lower(token) == "white" || lower(token) == "black" ||
-                    lower(token) == "red" || lower(token) == "blue" || lower(token) == "green") {
-                    if (target.border_color) *target.border_color = parse_color(token);
-                } else if (target.border_width) {
+                if (lower(token) == "solid") continue;
+                bool parsed_as_color = false;
+                try {
+                    const auto color = parse_color(token);
+                    if (target.border_color) *target.border_color = color;
+                    parsed_as_color = true;
+                } catch (const std::runtime_error&) {
+                    // Non-color tokens are parsed as the border width below.
+                }
+                if (!parsed_as_color && target.border_width) {
                     *target.border_width = static_cast<float>(
                         std::clamp(parse_number(token, name), 0.0, 128.0));
                 }
