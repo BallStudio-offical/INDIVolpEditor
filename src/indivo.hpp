@@ -9,6 +9,16 @@
 
 using IndivoValue = std::variant<double, bool, std::string>;
 
+struct IndivoRaycastHit {
+    bool hit = false;
+    std::string object_id;
+    float distance = -1.0f;
+    float point_x = 0.0f;
+    float point_y = 0.0f;
+    float normal_x = 0.0f;
+    float normal_y = 0.0f;
+};
+
 struct IndivoContext {
     float* x = nullptr;
     float* y = nullptr;
@@ -56,6 +66,7 @@ struct IndivoContext {
     float mouse_wheel_x = 0.0f;
     float mouse_wheel_y = 0.0f;
     std::function<int()> overlap_count;
+    std::function<IndivoRaycastHit(float, float, float, float, float, std::uint32_t)> raycast;
     std::function<void(float, float)> body_add_force;
     std::function<void(float, float)> body_apply_impulse;
     std::function<void(float, float)> body_set_velocity;
