@@ -967,7 +967,25 @@ int main(int argc, char** argv) {
                 context.height = &object.rect.h;
                 context.velocity_x = &object.vx;
                 context.velocity_y = &object.vy;
+                context.mass = &object.mass;
+                context.has_rigidbody = &object.has_rigidbody;
                 context.grounded = &object.grounded;
+                if (object.has_rigidbody && object.dynamic) {
+                    context.body_add_force = [&](float force_x, float force_y) {
+                        const float inverse_mass = 1.0f / std::max(0.001f, object.mass);
+                        object.vx += force_x * dt * inverse_mass;
+                        object.vy += force_y * dt * inverse_mass;
+                    };
+                    context.body_apply_impulse = [&](float impulse_x, float impulse_y) {
+                        const float inverse_mass = 1.0f / std::max(0.001f, object.mass);
+                        object.vx += impulse_x * inverse_mass;
+                        object.vy += impulse_y * inverse_mass;
+                    };
+                    context.body_set_velocity = [&](float velocity_x, float velocity_y) {
+                        object.vx = velocity_x;
+                        object.vy = velocity_y;
+                    };
+                }
                 context.keys_down = keys;
                 context.keys_previous = previous_keys.data();
                 context.mouse_down = &mouse_down;
