@@ -1,25 +1,17 @@
 {
-  "background": [
-    18,
-    20,
-    28
+  "background": [18, 20, 28],
+  "styles": [
+    "styles/theme.ivstyle"
   ],
   "objects": [
     {
+      "id": "demo-card",
+      "name": "Styled demo card",
+      "class": "demo-card card primary",
       "type": "rect",
-      "position": [
-        540,
-        280
-      ],
-      "size": [
-        200,
-        160
-      ],
-      "color": [
-        80,
-        170,
-        255
-      ]
+      "position": [530, 275],
+      "size": [200, 160],
+      "color": [80, 170, 255]
     }
   ]
 }
