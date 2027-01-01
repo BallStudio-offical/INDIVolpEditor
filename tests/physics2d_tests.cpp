@@ -91,6 +91,39 @@ static void test_trigger_does_not_block() {
     assert(indivolp::aabb_overlaps(bodies[0], bodies[1]));
 }
 
+static void test_dynamic_bodies_exchange_momentum() {
+    auto first = dynamic_box(0, 0, 10, 10);
+    first.velocity_x = 10.0f;
+    first.mass = 1.0f;
+    auto second = dynamic_box(8, 0, 10, 10);
+    second.velocity_x = 0.0f;
+    second.mass = 1.0f;
+
+    std::vector<PhysicsBody2D> bodies{first, second};
+    indivolp::step_physics_2d(bodies, 0.0f, 0.1f);
+
+    assert(!indivolp::aabb_overlaps(bodies[0], bodies[1]));
+    assert(std::abs(bodies[0].velocity_x - 5.0f) < 0.01f);
+    assert(std::abs(bodies[1].velocity_x - 5.0f) < 0.01f);
+}
+
+static void test_dynamic_collision_respects_mass() {
+    auto light = dynamic_box(0, 0, 10, 10);
+    light.velocity_x = 10.0f;
+    light.mass = 1.0f;
+    auto heavy = dynamic_box(8, 0, 10, 10);
+    heavy.velocity_x = 0.0f;
+    heavy.mass = 3.0f;
+
+    std::vector<PhysicsBody2D> bodies{light, heavy};
+    indivolp::step_physics_2d(bodies, 0.0f, 0.1f);
+
+    assert(!indivolp::aabb_overlaps(bodies[0], bodies[1]));
+    assert(bodies[0].velocity_x > bodies[1].velocity_x);
+    assert(bodies[0].velocity_x < 10.0f);
+    assert(bodies[1].velocity_x > 0.0f);
+}
+
 static void test_objects_without_rigidbody_do_not_move() {
     auto decoration = static_box(10, 10, 20, 20);
     const auto original_x = decoration.x;
@@ -108,6 +141,8 @@ int main() {
     test_restitution_and_friction();
     test_collision_layers_and_masks();
     test_trigger_does_not_block();
+    test_dynamic_bodies_exchange_momentum();
+    test_dynamic_collision_respects_mass();
     test_objects_without_rigidbody_do_not_move();
     std::cout << "Physics2D tests passed\n";
     return 0;
