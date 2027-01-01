@@ -26,6 +26,13 @@
 
 using json = nlohmann::json;
 
+struct SpriteAnimation {
+    std::string name;
+    std::vector<SDL_FRect> frames;
+    float fps = 8.0f;
+    bool loop = true;
+};
+
 struct GameObject {
     std::string id;
     std::string name;
@@ -39,6 +46,11 @@ struct GameObject {
     float rotation_degrees = 0.0f;
     bool flip_x = false;
     bool flip_y = false;
+    std::vector<SpriteAnimation> animations;
+    std::string active_animation;
+    std::size_t animation_frame = 0;
+    double animation_accumulator = 0.0;
+    bool animation_playing = false;
     std::unique_ptr<IndivoScript> script;
 
     bool visible = true;
@@ -159,6 +171,74 @@ static GameObject load_object(const json& source,
         }
     }
 
+    if (components.contains("SpriteAnimator")) {
+        const auto& animator = components["SpriteAnimator"];
+        if (!object.texture)
+            throw std::runtime_error("SpriteAnimator requires SpriteRenderer.texture on object '" + object.name + "'");
+        if (!animator.contains("animations") || !animator["animations"].is_object())
+            throw std::runtime_error("SpriteAnimator requires an 'animations' object on object '" + object.name + "'");
+
+        for (auto it = animator["animations"].begin(); it != animator["animations"].end(); ++it) {
+            if (!it.value().is_object())
+                throw std::runtime_error("Sprite animation '" + it.key() + "' must be an object");
+            const auto& definition = it.value();
+            SpriteAnimation animation;
+            animation.name = it.key();
+            animation.fps = definition.value("fps", 8.0f);
+            animation.loop = definition.value("loop", true);
+            if (!(animation.fps > 0.0f) || animation.fps > 240.0f)
+                throw std::runtime_error("Sprite animation FPS must be in range (0, 240] for '" + animation.name + "'");
+
+            if (definition.contains("frames") && definition["frames"].is_array()) {
+                for (const auto& frame : definition["frames"]) {
+                    if (!frame.is_array() || frame.size() < 4)
+                        throw std::runtime_error("Each frame in animation '" + animation.name + "' must be [x, y, width, height]");
+                    SDL_FRect rect{
+                        frame[0].get<float>(), frame[1].get<float>(),
+                        frame[2].get<float>(), frame[3].get<float>()
+                    };
+                    if (rect.w <= 0.0f || rect.h <= 0.0f)
+                        throw std::runtime_error("Sprite animation frames must have positive dimensions");
+                    animation.frames.push_back(rect);
+                }
+            } else {
+                const int frame_width = definition.value("frame_width", 0);
+                const int frame_height = definition.value("frame_height", 0);
+                const int frame_count = definition.value("frame_count", 0);
+                const int columns = definition.value("columns", frame_count);
+                const int start_x = definition.value("start_x", 0);
+                const int start_y = definition.value("start_y", 0);
+                if (frame_width <= 0 || frame_height <= 0 || frame_count <= 0 ||
+                    frame_count > 4096 || columns <= 0)
+                    throw std::runtime_error("Animation '" + animation.name + "' needs valid frame_width, frame_height, frame_count and columns");
+                for (int index = 0; index < frame_count; ++index) {
+                    const int column = index % columns;
+                    const int row = index / columns;
+                    animation.frames.push_back({
+                        static_cast<float>(start_x + column * frame_width),
+                        static_cast<float>(start_y + row * frame_height),
+                        static_cast<float>(frame_width),
+                        static_cast<float>(frame_height)
+                    });
+                }
+            }
+
+            if (animation.frames.empty())
+                throw std::runtime_error("Sprite animation '" + animation.name + "' has no frames");
+            object.animations.push_back(std::move(animation));
+        }
+
+        object.active_animation = animator.value("default", object.animations.front().name);
+        const auto selected = std::find_if(object.animations.begin(), object.animations.end(),
+            [&](const SpriteAnimation& item) { return item.name == object.active_animation; });
+        if (selected == object.animations.end())
+            throw std::runtime_error("SpriteAnimator default animation not found: " + object.active_animation);
+        object.animation_playing = animator.value("play_on_start", true);
+        object.animation_frame = 0;
+        object.source_rect = selected->frames.front();
+        object.has_source_rect = true;
+    }
+
     if (components.contains("Rigidbody2D")) {
         const auto& component = components["Rigidbody2D"];
         object.has_rigidbody = true;
@@ -194,6 +274,38 @@ static bool overlaps(const GameObject& a, const GameObject& b) {
            a.rect.y + a.rect.h > b.rect.y;
 }
 
+static SpriteAnimation* find_animation(GameObject& object, const std::string& name) {
+    const auto found = std::find_if(object.animations.begin(), object.animations.end(),
+        [&](const SpriteAnimation& animation) { return animation.name == name; });
+    return found == object.animations.end() ? nullptr : &*found;
+}
+
+static bool set_sprite_frame(GameObject& object, int index) {
+    auto* animation = find_animation(object, object.active_animation);
+    if (!animation || index < 0 || static_cast<std::size_t>(index) >= animation->frames.size())
+        return false;
+    object.animation_frame = static_cast<std::size_t>(index);
+    object.source_rect = animation->frames[object.animation_frame];
+    object.has_source_rect = true;
+    object.animation_accumulator = 0.0;
+    object.animation_playing = false;
+    return true;
+}
+
+static bool play_sprite_animation(GameObject& object, const std::string& name) {
+    auto* animation = find_animation(object, name);
+    if (!animation) return false;
+    if (object.active_animation != name) {
+        object.active_animation = name;
+        object.animation_frame = 0;
+        object.animation_accumulator = 0.0;
+        object.source_rect = animation->frames.front();
+        object.has_source_rect = true;
+    }
+    object.animation_playing = true;
+    return true;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::cerr << "Usage: indivolp-runtime.exe <project-folder>\n";
@@ -226,6 +338,18 @@ int main(int argc, char** argv) {
             width = std::clamp(settings.value("width", width), 320, 7680);
             height = std::clamp(settings.value("height", height), 240, 4320);
         }
+
+        float camera_x = width * 0.5f;
+        float camera_y = height * 0.5f;
+        float camera_zoom = 1.0f;
+        auto apply_camera_settings = [&]() {
+            const json camera = scene.value("camera", json::object());
+            if (!camera.is_object()) throw std::runtime_error("Scene camera must be a JSON object");
+            camera_x = camera.value("x", width * 0.5f);
+            camera_y = camera.value("y", height * 0.5f);
+            camera_zoom = std::clamp(camera.value("zoom", 1.0f), 0.05f, 20.0f);
+        };
+        apply_camera_settings();
 
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
             throw std::runtime_error(SDL_GetError());
@@ -280,6 +404,7 @@ int main(int argc, char** argv) {
 
             destroy_all_objects();
             scene = std::move(next_scene);
+            apply_camera_settings();
             load_current_scene_objects();
             apply_scene_styles();
         };
@@ -317,6 +442,13 @@ int main(int argc, char** argv) {
             float mouse_y = 0.0f;
             const Uint32 mouse_state = SDL_GetMouseState(&mouse_x, &mouse_y);
             const bool mouse_down = (mouse_state & SDL_BUTTON_LMASK) != 0;
+            int viewport_width = width;
+            int viewport_height = height;
+            SDL_GetRenderOutputSize(renderer, &viewport_width, &viewport_height);
+            const float mouse_world_x =
+                (mouse_x - static_cast<float>(viewport_width) * 0.5f) / camera_zoom + camera_x;
+            const float mouse_world_y =
+                (mouse_y - static_cast<float>(viewport_height) * 0.5f) / camera_zoom + camera_y;
 
             // Basic 2D dynamic-body step. Only objects with Rigidbody2D are simulated.
             for (auto& object : objects) {
@@ -383,6 +515,20 @@ int main(int argc, char** argv) {
                 context.mouse_previous = &previous_mouse_down;
                 context.mouse_x = mouse_x;
                 context.mouse_y = mouse_y;
+                context.mouse_world_x = mouse_world_x;
+                context.mouse_world_y = mouse_world_y;
+                context.camera_x = &camera_x;
+                context.camera_y = &camera_y;
+                context.camera_zoom = &camera_zoom;
+                context.sprite_play = [&](const std::string& name) {
+                    return play_sprite_animation(object, name);
+                };
+                context.sprite_stop = [&]() { object.animation_playing = false; };
+                context.sprite_set_frame = [&](int index) { return set_sprite_frame(object, index); };
+                context.sprite_flip_x = [&](bool value) { object.flip_x = value; };
+                context.sprite_flip_y = [&](bool value) { object.flip_y = value; };
+                context.sprite_set_rotation = [&](float value) { object.rotation_degrees = value; };
+                context.sprite_set_visible = [&](bool value) { object.visible = value; };
                 context.object_id = object.id;
                 context.object_name = object.name;
                 context.object_tag = object.tag;
@@ -526,10 +672,43 @@ int main(int argc, char** argv) {
                                     SDL_Color{20, 24, 34, 255});
             gravity = scene.value("gravity", 900.0f);
 
+            for (auto& object : objects) {
+                if (!object.animation_playing) continue;
+                auto* animation = find_animation(object, object.active_animation);
+                if (!animation || animation->frames.empty()) {
+                    object.animation_playing = false;
+                    continue;
+                }
+                const double frame_duration = 1.0 / animation->fps;
+                object.animation_accumulator += dt;
+                const auto advance = static_cast<std::size_t>(object.animation_accumulator / frame_duration);
+                if (advance == 0) continue;
+                object.animation_accumulator -= static_cast<double>(advance) * frame_duration;
+                if (animation->loop) {
+                    object.animation_frame = (object.animation_frame + advance) % animation->frames.size();
+                } else {
+                    const std::size_t last = animation->frames.size() - 1;
+                    if (advance >= last - std::min(last, object.animation_frame)) {
+                        object.animation_frame = last;
+                        object.animation_playing = false;
+                    } else {
+                        object.animation_frame += advance;
+                    }
+                }
+                object.source_rect = animation->frames[object.animation_frame];
+                object.has_source_rect = true;
+            }
+
             SDL_SetRenderDrawColor(renderer, background.r, background.g, background.b, background.a);
             SDL_RenderClear(renderer);
             for (auto& object : objects) {
                 if (!object.visible) continue;
+                SDL_FRect screen_rect{
+                    (object.rect.x - camera_x) * camera_zoom + viewport_width * 0.5f,
+                    (object.rect.y - camera_y) * camera_zoom + viewport_height * 0.5f,
+                    object.rect.w * camera_zoom,
+                    object.rect.h * camera_zoom
+                };
                 if (object.texture) {
                     SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
                     SDL_SetTextureAlphaMod(object.texture, object.color.a);
@@ -538,10 +717,10 @@ int main(int argc, char** argv) {
                                                   (object.flip_y ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE));
                     SDL_RenderTextureRotated(renderer, object.texture,
                         object.has_source_rect ? &object.source_rect : nullptr,
-                        &object.rect, object.rotation_degrees, nullptr, flip);
+                        &screen_rect, object.rotation_degrees, nullptr, flip);
                 } else {
                     SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
-                    SDL_RenderFillRect(renderer, &object.rect);
+                    SDL_RenderFillRect(renderer, &screen_rect);
                 }
             }
             SDL_RenderPresent(renderer);
