@@ -5,6 +5,7 @@
 #include "physics2d.hpp"
 #include "particles2d.hpp"
 #include "save_data.hpp"
+#include "tilemap2d.hpp"
 
 #include <SDL3_ttf/SDL_ttf.h>
 
@@ -58,6 +59,10 @@ struct GameObject {
     SDL_Color tilemap_color{255, 255, 255, 255};
     std::vector<int> tilemap_cells;
     bool has_tilemap = false;
+    bool has_tilemap_collider = false;
+    std::uint32_t tilemap_collision_layer = 1u;
+    std::uint32_t tilemap_collision_mask = 0xFFFFFFFFu;
+    std::vector<indivolp::TilemapSolidRect> tilemap_solid_rects;
     SDL_FRect source_rect{0, 0, 0, 0};
     bool has_source_rect = false;
     float rotation_degrees = 0.0f;
@@ -421,6 +426,25 @@ static GameObject load_object(const json& source,
         object.has_tilemap = true;
         if (!components.contains("SpriteRenderer") && !components.contains("Button2D"))
             object.draw_rect = false;
+    }
+
+    if (components.contains("TilemapCollider2D")) {
+        const auto& component = components["TilemapCollider2D"];
+        if (!object.has_tilemap)
+            throw std::runtime_error("TilemapCollider2D requires Tilemap2D on object '" + object.name + "'");
+        if (!component.contains("solid_tiles") || !component["solid_tiles"].is_array())
+            throw std::runtime_error("TilemapCollider2D requires a 'solid_tiles' array on object '" + object.name + "'");
+        std::vector<int> solid_tiles;
+        for (const auto& value : component["solid_tiles"]) {
+            if (!value.is_number_integer() || value.get<int>() < 0)
+                throw std::runtime_error("TilemapCollider2D.solid_tiles must contain non-negative tile IDs");
+            solid_tiles.push_back(value.get<int>());
+        }
+        object.tilemap_collision_layer = component.value("layer", 1u);
+        object.tilemap_collision_mask = component.value("mask", 0xFFFFFFFFu);
+        object.tilemap_solid_rects = indivolp::build_tilemap_solid_rects(
+            object.tilemap_width, object.tilemap_height, object.tilemap_cells, solid_tiles);
+        object.has_tilemap_collider = true;
     }
 
     if (components.contains("SpriteAnimator")) {
