@@ -657,6 +657,8 @@ private:
             return key_state(0, false);
         if (name == "Input.just_pressed" || name == "Input.was_pressed")
             return key_state(0, false) && !key_state(0, true);
+        if (name == "Input.just_released")
+            return !key_state(0, false) && key_state(0, true);
         if (name == "Input.axis" || name == "Input.get_axis") {
             const bool negative = key_state(0, false);
             const bool positive = key_state(1, false);
@@ -749,6 +751,9 @@ private:
         if (name == "Input.just_mouse_pressed")
             return env_.context.mouse_down && env_.context.mouse_down[0] &&
                    (!env_.context.mouse_previous || !env_.context.mouse_previous[0]);
+        if (name == "Input.just_mouse_released")
+            return env_.context.mouse_down && env_.context.mouse_previous &&
+                   !env_.context.mouse_down[0] && env_.context.mouse_previous[0];
 
         if (name == "Camera.set_position") {
             if (args.size() != 2) throw std::runtime_error("Camera.set_position(x, y) expects 2 arguments");
