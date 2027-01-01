@@ -111,17 +111,18 @@ static void test_dynamic_collision_respects_mass() {
     auto light = dynamic_box(0, 0, 10, 10);
     light.velocity_x = 10.0f;
     light.mass = 1.0f;
+    light.restitution = 1.0f;
     auto heavy = dynamic_box(8, 0, 10, 10);
     heavy.velocity_x = 0.0f;
     heavy.mass = 3.0f;
+    heavy.restitution = 1.0f;
 
     std::vector<PhysicsBody2D> bodies{light, heavy};
     indivolp::step_physics_2d(bodies, 0.0f, 0.1f);
 
     assert(!indivolp::aabb_overlaps(bodies[0], bodies[1]));
-    assert(bodies[0].velocity_x > bodies[1].velocity_x);
-    assert(bodies[0].velocity_x < 10.0f);
-    assert(bodies[1].velocity_x > 0.0f);
+    assert(std::abs(bodies[0].velocity_x + 5.0f) < 0.02f);
+    assert(std::abs(bodies[1].velocity_x - 5.0f) < 0.02f);
 }
 
 static void test_objects_without_rigidbody_do_not_move() {
