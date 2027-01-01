@@ -1,4 +1,5 @@
 #include "tilemap2d.hpp"
+#include "physics2d.hpp"
 
 #include <cassert>
 #include <iostream>
@@ -43,6 +44,35 @@ int main() {
         bad_limit = true;
     }
     assert(bad_limit);
+
+    // Feed the merged tile rectangles into the same solver used by the runtime.
+    const std::vector<int> floor_cells{
+        -1, -1, -1,
+        1, 1, -1
+    };
+    const auto floor_rects = indivolp::build_tilemap_solid_rects(
+        3, 2, floor_cells, {1});
+    assert(floor_rects.size() == 1);
+
+    indivolp::PhysicsBody2D player;
+    player.x = 8.0f; player.y = 0.0f;
+    player.width = 8.0f; player.height = 8.0f;
+    player.velocity_y = 40.0f;
+    player.has_rigidbody = true;
+    player.dynamic = true;
+    player.has_collider = true;
+
+    indivolp::PhysicsBody2D tile_floor;
+    tile_floor.x = static_cast<float>(floor_rects[0].x * 16);
+    tile_floor.y = static_cast<float>(floor_rects[0].y * 16);
+    tile_floor.width = static_cast<float>(floor_rects[0].width * 16);
+    tile_floor.height = static_cast<float>(floor_rects[0].height * 16);
+    tile_floor.has_collider = true;
+
+    std::vector<indivolp::PhysicsBody2D> physics{player, tile_floor};
+    indivolp::step_physics_2d(physics, 0.0f, 0.25f);
+    assert(physics[0].grounded);
+    assert(physics[0].y == 8.0f);
 
     std::cout << "Tilemap2D geometry tests passed\n";
     return 0;
