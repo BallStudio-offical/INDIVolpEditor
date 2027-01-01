@@ -1,11 +1,29 @@
 {
-  "background": [12, 17, 30],
+  "background": [
+    12,
+    17,
+    30
+  ],
   "camera3d": {
-    "position": [4.0, 3.0, -7.0],
-    "target": [0.0, 0.0, 0.0],
-    "fov": 70.0,
+    "position": [
+      4,
+      3,
+      -7
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "fov": 70,
     "near": 0.05,
-    "far": 1000.0
+    "far": 1000,
+    "controls": {
+      "enabled": true,
+      "move_speed": 5,
+      "fast_multiplier": 3,
+      "look_speed": 1.8
+    }
   },
   "objects": [
     {
@@ -13,13 +31,30 @@
       "name": "Ground",
       "components": {
         "Transform3D": {
-          "position": [0.0, -1.1, 0.0],
-          "rotation": [0.0, 0.0, 0.0],
-          "scale": [8.0, 1.0, 8.0]
+          "position": [
+            0,
+            -1.1,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            8,
+            1,
+            8
+          ]
         },
         "MeshRenderer3D": {
           "mesh": "plane",
-          "color": [70, 90, 115, 255],
+          "color": [
+            70,
+            90,
+            115,
+            255
+          ],
           "ambient": 0.4,
           "diffuse": 0.6
         }
@@ -30,13 +65,30 @@
       "name": "Blue Cube",
       "components": {
         "Transform3D": {
-          "position": [-1.0, 0.0, 0.0],
-          "rotation": [20.0, 35.0, 0.0],
-          "scale": [1.5, 1.5, 1.5]
+          "position": [
+            -1,
+            0,
+            0
+          ],
+          "rotation": [
+            20,
+            35,
+            0
+          ],
+          "scale": [
+            1.5,
+            1.5,
+            1.5
+          ]
         },
         "MeshRenderer3D": {
           "mesh": "cube",
-          "color": [65, 145, 255, 255]
+          "color": [
+            65,
+            145,
+            255,
+            255
+          ]
         }
       }
     },
@@ -45,17 +97,105 @@
       "name": "Orange Sphere",
       "components": {
         "Transform3D": {
-          "position": [1.2, 0.0, 0.2],
-          "rotation": [0.0, 0.0, 0.0],
-          "scale": [1.2, 1.2, 1.2]
+          "position": [
+            1.2,
+            0,
+            0.2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            1.2,
+            1.2
+          ]
         },
         "MeshRenderer3D": {
           "mesh": "sphere",
           "segments": 24,
           "rings": 16,
-          "color": [255, 145, 70, 255]
+          "color": [
+            255,
+            145,
+            70,
+            255
+          ]
         }
       }
+    },
+    {
+      "id": "obj_pyramid",
+      "name": "Imported OBJ Pyramid",
+      "components": {
+        "Transform3D": {
+          "position": [
+            0,
+            -0.05,
+            2.1
+          ],
+          "rotation": [
+            0,
+            28,
+            0
+          ],
+          "scale": [
+            1.1,
+            1.1,
+            1.1
+          ]
+        },
+        "MeshRenderer3D": {
+          "mesh": "obj",
+          "source": "assets/models/low_poly_pyramid.obj",
+          "color": [
+            255,
+            170,
+            75,
+            255
+          ],
+          "ambient": 0.35,
+          "diffuse": 0.85,
+          "specular": 0.18,
+          "shininess": 48
+        }
+      }
+    }
+  ],
+  "ambient_light": 0.48,
+  "lights": [
+    {
+      "type": "directional",
+      "direction": [
+        -0.4,
+        -1,
+        0.3
+      ],
+      "color": [
+        255,
+        244,
+        225,
+        255
+      ],
+      "intensity": 1
+    },
+    {
+      "type": "point",
+      "position": [
+        -2.5,
+        3,
+        -2
+      ],
+      "color": [
+        90,
+        145,
+        255,
+        255
+      ],
+      "intensity": 1.4,
+      "range": 10
     }
   ]
 }
