@@ -370,6 +370,17 @@ static GameObject load_object(const json& source,
             object.tilemap_width <= 0 || object.tilemap_height <= 0 ||
             object.tilemap_width > 4096 || object.tilemap_height > 4096)
             throw std::runtime_error("Tilemap2D has invalid tile or map dimensions on object '" + object.name + "'");
+        float atlas_width = 0.0f;
+        float atlas_height = 0.0f;
+        if (!SDL_GetTextureSize(object.tilemap_texture, &atlas_width, &atlas_height))
+            throw std::runtime_error("Cannot inspect Tilemap2D atlas texture: " + std::string(SDL_GetError()));
+        const int atlas_columns = static_cast<int>(atlas_width) / object.tile_width;
+        const int atlas_rows = static_cast<int>(atlas_height) / object.tile_height;
+        if (object.tile_columns > atlas_columns || atlas_rows <= 0)
+            throw std::runtime_error("Tilemap2D atlas columns or tile dimensions exceed the texture bounds on object '" + object.name + "'");
+        const std::size_t maximum_tile_id =
+            static_cast<std::size_t>(object.tile_columns) * static_cast<std::size_t>(atlas_rows);
+
         const std::size_t cell_count =
             static_cast<std::size_t>(object.tilemap_width) *
             static_cast<std::size_t>(object.tilemap_height);
@@ -386,6 +397,8 @@ static GameObject load_object(const json& source,
             const int tile_id = value.get<int>();
             if (tile_id < -1)
                 throw std::runtime_error("Tilemap2D tile IDs must be -1 or greater");
+            if (tile_id >= 0 && static_cast<std::size_t>(tile_id) >= maximum_tile_id)
+                throw std::runtime_error("Tilemap2D tile ID exceeds the atlas grid dimensions");
             object.tilemap_cells.push_back(tile_id);
         }
         object.has_tilemap = true;
