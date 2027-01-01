@@ -227,6 +227,30 @@ API:
 
 Spawns and deletions are deferred until all current object scripts have finished updating. This avoids invalidating object/script references while the runtime is iterating over the scene.
 
+Additional scene query and bulk operations:
+- `Scene.find_by_tag(tag)` — return the first non-pending object ID with this tag, or an empty string.
+- `Scene.find_by_name(name)` — return the first non-pending object ID with this exact name, or an empty string.
+- `Scene.get_name(object_id)` / `Scene.get_tag(object_id)` — return the object's name or tag, or an empty string if it does not exist or is pending deletion.
+- `Scene.count_tag(tag)` — count active objects with this tag.
+- `Scene.destroy_tag(tag)` — queue all active objects with this tag for deletion and return the number queued. Deletion is applied after the current script-update pass.
+
+Example:
+
+```python
+def update(self, dt):
+    enemies = Scene.count_tag("enemy")
+    if enemies == 0:
+        Scene.change_scene("scenes/victory.scene.json")
+
+    if Input.just_pressed("K"):
+        enemy_id = Scene.find_by_tag("enemy")
+        if enemy_id != "":
+            print("Removing:", Scene.get_name(enemy_id))
+            Scene.destroy(enemy_id)
+```
+
+Searches are linear in the current scene object list. Results are project data-driven; there is no special-case behavior for the sample names above.
+
 ## Scene changes
 
 ```python
