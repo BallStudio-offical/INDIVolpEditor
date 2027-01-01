@@ -178,6 +178,52 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_save_api() {
+    const auto path = write_temp_script("indivo_save_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    Save.set("coins", 25)
+    Save.set("nickname", "Pilot")
+    Save.set("music_enabled", true)
+    if Save.has("coins"):
+        self.coins = Save.get("coins", 0)
+        self.nickname = Save.get("nickname", "")
+        self.music_enabled = Save.get("music_enabled", false)
+    if Save.delete("temporary"):
+        self.deleted = 1
+    Save.flush()
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> saved;
+    saved["temporary"] = 1.0;
+    int flush_count = 0;
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.save_get = [&](const std::string& key, const IndivoValue& fallback) {
+        const auto found = saved.find(key);
+        return found == saved.end() ? fallback : found->second;
+    };
+    context.save_set = [&](const std::string& key, const IndivoValue& value) {
+        saved[key] = value;
+    };
+    context.save_has = [&](const std::string& key) { return saved.contains(key); };
+    context.save_delete = [&](const std::string& key) { return saved.erase(key) != 0; };
+    context.save_flush = [&]() { ++flush_count; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "coins") == 25.0);
+    assert(std::get<std::string>(fields.at("nickname")) == "Pilot");
+    assert(std::get<bool>(fields.at("music_enabled")));
+    assert(field_number(fields, "deleted") == 1.0);
+    assert(std::get<double>(saved.at("coins")) == 25.0);
+    assert(std::get<std::string>(saved.at("nickname")) == "Pilot");
+    assert(std::get<bool>(saved.at("music_enabled")));
+    assert(!saved.contains("temporary"));
+    assert(flush_count == 1);
+    std::filesystem::remove(path);
+}
+
 static void test_sprite_and_camera_api() {
     const auto path = write_temp_script("indivo_sprite_camera_smoke.indivo", R"INDIVO(
 def start(self):
@@ -240,6 +286,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_save_api();
     test_sprite_and_camera_api();
     std::cout << "Indivo smoke tests passed\n";
     return 0;
