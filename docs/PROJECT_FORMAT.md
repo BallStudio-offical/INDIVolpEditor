@@ -1,4 +1,4 @@
-# INDIVolp project format (runtime v0.3)
+# INDIVolp project format (runtime v0.4)
 
 A project is an ordinary folder. The runtime reads `project.json`, then loads the scene named by `entry_scene`.
 
@@ -81,12 +81,8 @@ All paths are relative to the project folder. The entry scene and texture paths 
           "gravity_scale": 1
         },
         "BoxCollider2D": {},
-        "KeyboardController": {
-          "left": "LEFT",
-          "right": "RIGHT",
-          "jump": "SPACE",
-          "move_speed": 260,
-          "jump_speed": 520
+        "IndivoScript": {
+          "source": "scripts/player.indivo"
         }
       }
     }
@@ -101,7 +97,7 @@ All paths are relative to the project folder. The entry scene and texture paths 
 - `SpriteAnimator`: optional component for frame-based 2D sprite animation. It requires a `SpriteRenderer.texture` and an `animations` object. An animation can declare explicit `frames` as arrays of `[x, y, width, height]`, or use a regular atlas grid with `frame_width`, `frame_height`, `frame_count`, optional `columns`, `start_x`, and `start_y`. Each animation supports `fps` and `loop`. Component-level `default` selects the initial animation and `play_on_start` controls automatic playback.
 - `Rigidbody2D`: `body_type` is `static` or `dynamic`; `gravity_scale`, `velocity_x`, and `velocity_y` are optional.
 - `BoxCollider2D`: enables the current axis-aligned box collision handling.
-- `KeyboardController`: configurable `left`, `right`, `jump`, `move_speed`, and `jump_speed`. Supported key names: A, D, W, S, SPACE, LEFT, RIGHT, UP, DOWN.
+- `IndivoScript`: loads an Indivo script from a project-relative `source` path. The runtime calls `start(self)` once and `update(self, dt)` each frame. The interpreter supports conditionals, numeric `for`/ `while` loops, persistent per-object fields, and built-in gameplay APIs described in `INDIVO_GAMEPLAY_API_V0_2.md`.
 
 Objects do not receive movement, physics, collision, or input behavior because of their names. Behavior comes from components.
 
@@ -119,4 +115,4 @@ If omitted, the camera is centered on the initial window size at zoom 1, preserv
 
 ## Current limitations
 
-This is an early 2D runtime foundation, not the finished editor or full engine. Collision handling is currently a basic axis-aligned static-platform response. The `scripts/` directory is reserved; a general-purpose scripting language/runtime is not implemented yet. 3D rendering, animation, joints, materials, scene editing, and a visual editor are not implemented yet.
+This is an early 2D runtime foundation, not the finished editor or full engine. Implemented rendering includes project-relative textures, atlas source regions, frame-based 2D sprite animations, draw sorting, rotation, flipping, alpha tinting, and a movable/zoomable 2D camera. Indivo scripts are executed by the runtime. Remaining major gaps include a complete 2D collision solver (side/bottom response, continuous collision detection, layers and masks), joints, text/UI rendering, particle systems, advanced audio/music, 3D rendering, 3D physics, material/shader systems, scene editing, and the visual editor.
