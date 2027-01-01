@@ -123,6 +123,23 @@ struct SpawnRequest {
     json data;
 };
 
+static SDL_Scancode key_from_config_name(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z')
+        return static_cast<SDL_Scancode>(SDL_SCANCODE_A + (name[0] - 'A'));
+    if (name == "SPACE") return SDL_SCANCODE_SPACE;
+    if (name == "LEFT") return SDL_SCANCODE_LEFT;
+    if (name == "RIGHT") return SDL_SCANCODE_RIGHT;
+    if (name == "UP") return SDL_SCANCODE_UP;
+    if (name == "DOWN") return SDL_SCANCODE_DOWN;
+    if (name == "SHIFT") return SDL_SCANCODE_LSHIFT;
+    if (name == "CTRL" || name == "CONTROL") return SDL_SCANCODE_LCTRL;
+    if (name == "ENTER" || name == "RETURN") return SDL_SCANCODE_RETURN;
+    if (name == "ESCAPE" || name == "ESC") return SDL_SCANCODE_ESCAPE;
+    return SDL_SCANCODE_UNKNOWN;
+}
+
 static int mouse_button_index(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(),
         [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
@@ -641,6 +658,7 @@ int main(int argc, char** argv) {
 
         int width = 1280;
         int height = 720;
+        std::unordered_map<std::string, std::vector<SDL_Scancode>> input_actions;
         auto settings_path = project.root / "settings.json";
         if (!std::filesystem::is_regular_file(settings_path))
             settings_path = project.root / "exprsettigs.json";
@@ -651,6 +669,34 @@ int main(int argc, char** argv) {
             settings_file >> settings;
             width = std::clamp(settings.value("width", width), 320, 7680);
             height = std::clamp(settings.value("height", height), 240, 4320);
+            if (settings.contains("input_actions") && settings["input_actions"].is_object()) {
+                for (auto it = settings["input_actions"].begin(); it != settings["input_actions"].end(); ++it) {
+                    if (it.key().empty() || it.key().size() > 128)
+                        throw std::runtime_error("Input action names must contain 1–128 characters");
+                    std::vector<std::string> configured_keys;
+                    if (it.value().is_string()) configured_keys.push_back(it.value().get<std::string>());
+                    else if (it.value().is_array()) {
+                        for (const auto& value : it.value()) {
+                            if (!value.is_string())
+                                throw std::runtime_error("Input action '" + it.key() + "' keys must be strings");
+                            configured_keys.push_back(value.get<std::string>());
+                        }
+                    } else {
+                        throw std::runtime_error("Input action '" + it.key() + "' must be a key string or an array of key strings");
+                    }
+
+                    auto& bindings = input_actions[it.key()];
+                    for (const auto& key_name : configured_keys) {
+                        const auto code = key_from_config_name(key_name);
+                        if (code == SDL_SCANCODE_UNKNOWN)
+                            throw std::runtime_error("Unsupported key '" + key_name + "' in input action '" + it.key() + "'");
+                        if (std::find(bindings.begin(), bindings.end(), code) == bindings.end())
+                            bindings.push_back(code);
+                    }
+                    if (bindings.empty())
+                        throw std::runtime_error("Input action '" + it.key() + "' must have at least one key binding");
+                }
+            }
         }
 
         float camera_x = width * 0.5f;
@@ -929,6 +975,27 @@ int main(int argc, char** argv) {
                         object.particle_emitter.emission_accumulator = 0.0f;
                     };
                 }
+                context.action_down = [&](const std::string& action) {
+                    const auto found = input_actions.find(action);
+                    if (found == input_actions.end()) return false;
+                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
+                        return keys[code];
+                    });
+                };
+                context.action_just_pressed = [&](const std::string& action) {
+                    const auto found = input_actions.find(action);
+                    if (found == input_actions.end()) return false;
+                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
+                        return keys[code] && !previous_keys[static_cast<std::size_t>(code)];
+                    });
+                };
+                context.action_just_released = [&](const std::string& action) {
+                    const auto found = input_actions.find(action);
+                    if (found == input_actions.end()) return false;
+                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
+                        return !keys[code] && previous_keys[static_cast<std::size_t>(code)];
+                    });
+                };
                 context.object_id = object.id;
                 context.object_name = object.name;
                 context.object_tag = object.tag;
