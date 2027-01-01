@@ -28,8 +28,11 @@ Built-in properties:
 - `self.width`, `self.height`.
 - `self.velocity_x`, `self.velocity_y`, `self.velocity.x`, `self.velocity.y`.
 - `self.grounded`, `self.is_grounded`, `self.is_on_floor` — read-only contact state.
-- `dt`, `delta_time`, `Time.delta` — last frame duration.
-- `Time.elapsed` — elapsed runtime seconds.
+- `dt`, `delta_time`, `Time.delta` — frame duration in scaled game time.
+- `Time.elapsed` — elapsed scaled game time in seconds.
+- `Time.real_delta`, `Time.real_elapsed` — unscaled wall-clock frame delta and elapsed time.
+- `Time.scale` — readable/assignable time scale, clamped to 0–8. 0 pauses game-time systems; 0.5 slows them to half speed; 2 doubles speed.
+- `Time.is_paused` — true when time scale is zero.
 
 Unknown `self.some_field` fields are persistent per-object script variables. They are useful for score, health, ammunition-free game counters, states, and cooldown flags:
 
@@ -89,6 +92,32 @@ while self.health > 0:
 ```
 
 Loops are capped at 10,000 iterations per script execution. Hitting the limit raises a runtime error instead of locking the game forever. A `for` loop currently supports numeric `range(start, stop[, step])`; general collection iteration is not implemented. Luau numeric loop bounds are inclusive; Python-style range uses an exclusive stop, matching Python.
+
+## Time scale and pause
+
+Game-time systems use scaled delta: physics, sprite animation, particles, timers and `Time.elapsed`. Input and script updates continue while paused, so a script can resume the game. Audio playback is updated in real time and continues while game time is paused.
+
+```python
+def update(self, dt):
+    if Input.just_pressed("P"):
+        if Time.is_paused:
+            Time.resume()
+        else:
+            Time.pause()
+
+    if Input.is_key_down("RIGHT"):
+        self.x += 220 * dt
+
+    # Wall-clock time can be used for UI clocks while paused.
+    self.real_seconds = Time.real_elapsed
+```
+
+API:
+- `Time.scale` and `Time.set_scale(value)` — set 0–8x game speed.
+- `Time.pause()` — set game speed to zero.
+- `Time.resume()` — restore normal speed (1x) when paused.
+- `Time.delta` / `Time.elapsed` — scaled game time.
+- `Time.real_delta` / `Time.real_elapsed` — unscaled time.
 
 ## Collision and trigger queries
 
