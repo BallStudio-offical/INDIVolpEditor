@@ -190,12 +190,14 @@ def update(self, dt):
         self.music_enabled = Save.get("music_enabled", false)
     if Save.delete("temporary"):
         self.deleted = 1
+    Save.clear()
     Save.flush()
 )INDIVO");
 
     std::unordered_map<std::string, IndivoValue> saved;
     saved["temporary"] = 1.0;
     int flush_count = 0;
+    int clear_count = 0;
     std::unordered_map<std::string, IndivoValue> fields;
     IndivoContext context;
     context.fields = &fields;
@@ -208,6 +210,7 @@ def update(self, dt):
     };
     context.save_has = [&](const std::string& key) { return saved.contains(key); };
     context.save_delete = [&](const std::string& key) { return saved.erase(key) != 0; };
+    context.save_clear = [&]() { saved.clear(); ++clear_count; };
     context.save_flush = [&]() { ++flush_count; };
 
     auto script = IndivoScript::load(path);
@@ -218,8 +221,8 @@ def update(self, dt):
     assert(field_number(fields, "deleted") == 1.0);
     assert(std::get<double>(saved.at("coins")) == 25.0);
     assert(std::get<std::string>(saved.at("nickname")) == "Pilot");
-    assert(std::get<bool>(saved.at("music_enabled")));
-    assert(!saved.contains("temporary"));
+    assert(saved.empty());
+    assert(clear_count == 1);
     assert(flush_count == 1);
     std::filesystem::remove(path);
 }
