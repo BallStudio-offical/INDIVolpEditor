@@ -6,6 +6,7 @@
 #include "particles2d.hpp"
 #include "save_data.hpp"
 #include "tilemap2d.hpp"
+#include "input_actions.hpp"
 
 #include <SDL3_ttf/SDL_ttf.h>
 
@@ -691,7 +692,7 @@ int main(int argc, char** argv) {
 
         int width = 1280;
         int height = 720;
-        std::unordered_map<std::string, std::vector<SDL_Scancode>> input_actions;
+        indivolp::InputActionMap input_actions;
         auto settings_path = project.root / "settings.json";
         if (!std::filesystem::is_regular_file(settings_path))
             settings_path = project.root / "exprsettigs.json";
@@ -1052,25 +1053,13 @@ int main(int argc, char** argv) {
                     };
                 }
                 context.action_down = [&](const std::string& action) {
-                    const auto found = input_actions.find(action);
-                    if (found == input_actions.end()) return false;
-                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
-                        return keys[code];
-                    });
+                    return indivolp::input_action_down(input_actions, keys, action);
                 };
                 context.action_just_pressed = [&](const std::string& action) {
-                    const auto found = input_actions.find(action);
-                    if (found == input_actions.end()) return false;
-                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
-                        return keys[code] && !previous_keys[static_cast<std::size_t>(code)];
-                    });
+                    return indivolp::input_action_just_pressed(input_actions, keys, previous_keys.data(), action);
                 };
                 context.action_just_released = [&](const std::string& action) {
-                    const auto found = input_actions.find(action);
-                    if (found == input_actions.end()) return false;
-                    return std::any_of(found->second.begin(), found->second.end(), [&](SDL_Scancode code) {
-                        return !keys[code] && previous_keys[static_cast<std::size_t>(code)];
-                    });
+                    return indivolp::input_action_just_released(input_actions, keys, previous_keys.data(), action);
                 };
                 context.object_id = object.id;
                 context.object_name = object.name;
