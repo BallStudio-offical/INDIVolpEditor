@@ -110,4 +110,12 @@ if(BUILD_TESTING)
     target_include_directories(indivolp-input-action-tests PRIVATE src)
     target_link_libraries(indivolp-input-action-tests PRIVATE SDL3::SDL3)
     add_test(NAME indivolp-input-actions COMMAND indivolp-input-action-tests)
+
+    add_executable(indivolp-style-tests
+        src/indivo_style.cpp
+        tests/indivo_style_tests.cpp
+    )
+    target_include_directories(indivolp-style-tests PRIVATE src)
+    target_link_libraries(indivolp-style-tests PRIVATE SDL3::SDL3 nlohmann_json::nlohmann_json)
+    add_test(NAME indivolp-css-styles COMMAND indivolp-style-tests)
 endif()
