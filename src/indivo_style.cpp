@@ -35,7 +35,7 @@ struct ParsedSelector {
 };
 
 struct StyleRule {
-    ParsedSelector selector;
+    std::vector<ParsedSelector> selectors;
     std::vector<Declaration> declarations;
     std::size_t order = 0;
 };
@@ -223,10 +223,14 @@ ParsedSelector parse_selector(const std::string& raw) {
     ParsedSelector selector;
     std::size_t cursor = 0;
 
-    // A type selector names a component (SpriteRenderer, Button2D, TextRenderer, ...)
-    // or the generic 'object' type.
-    if (text[cursor] != '.' && text[cursor] != '#' &&
-        text[cursor] != '[' && text[cursor] != ':') {
+    // Universal selector can also be combined with a class, ID, or pseudo-class.
+    if (text[cursor] == '*') {
+        selector.type = "*";
+        ++cursor;
+    } else if (text[cursor] != '.' && text[cursor] != '#' &&
+               text[cursor] != '[' && text[cursor] != ':') {
+        // A type selector names a component (SpriteRenderer, Button2D, TextRenderer, ...)
+        // or the generic 'object' type.
         selector.type = read_identifier(text, cursor);
         selector.specificity += 1;
     }
@@ -333,7 +337,8 @@ bool attribute_matches(const IndivoStyleTarget& target, const AttributeSelector&
 }
 
 bool matches(const ParsedSelector& selector, const IndivoStyleTarget& target) {
-    if (!selector.type.empty() && !has_component(target, selector.type)) return false;
+    if (!selector.type.empty() && selector.type != "*" &&
+        !has_component(target, selector.type)) return false;
     if (!selector.id.empty() && target.id != selector.id) return false;
 
     const auto tokens = class_tokens(target.class_name);
@@ -769,31 +774,44 @@ void apply_indivo_styles(const std::filesystem::path& project_root,
             } else {
                 if (!selector_text.empty() && selector_text.front() == '@')
                     throw std::runtime_error("CSS at-rules such as @media and @import are not supported yet");
-                for (const auto& selector_part : split_top_level(selector_text, ',')) {
-                    StyleRule rule;
-                    rule.selector = parse_selector(selector_part);
-                    rule.declarations = declarations;
-                    rule.order = order++;
-                    rules.push_back(std::move(rule));
-                }
+                StyleRule rule;
+                for (const auto& selector_part : split_top_level(selector_text, ','))
+                    rule.selectors.push_back(parse_selector(selector_part));
+                rule.declarations = declarations;
+                rule.order = order++;
+                rules.push_back(std::move(rule));
             }
             cursor = close + 1;
         }
     }
 
-    std::stable_sort(rules.begin(), rules.end(),
-        [](const StyleRule& a, const StyleRule& b) {
-            if (a.selector.specificity != b.selector.specificity)
-                return a.selector.specificity < b.selector.specificity;
-            return a.order < b.order;
-        });
-
     for (auto& target : targets) {
-        Constraints constraints;
+        struct MatchedRule {
+            const StyleRule* rule = nullptr;
+            const ParsedSelector* selector = nullptr;
+            int specificity = 0;
+        };
+        std::vector<MatchedRule> matched_rules;
         for (const auto& rule : rules) {
-            if (!matches(rule.selector, target)) continue;
-            for (const auto& declaration : rule.declarations)
-                apply_property(declaration, rule.selector, target, constraints, variables);
+            const ParsedSelector* best_selector = nullptr;
+            for (const auto& selector : rule.selectors) {
+                if (matches(selector, target) &&
+                    (!best_selector || selector.specificity > best_selector->specificity))
+                    best_selector = &selector;
+            }
+            if (best_selector)
+                matched_rules.push_back({&rule, best_selector, best_selector->specificity});
+        }
+        std::stable_sort(matched_rules.begin(), matched_rules.end(),
+            [](const MatchedRule& a, const MatchedRule& b) {
+                if (a.specificity != b.specificity) return a.specificity < b.specificity;
+                return a.rule->order < b.rule->order;
+            });
+
+        Constraints constraints;
+        for (const auto& matched : matched_rules) {
+            for (const auto& declaration : matched.rule->declarations)
+                apply_property(declaration, *matched.selector, target, constraints, variables);
         }
 
         if (target.width) {
