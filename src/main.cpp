@@ -46,6 +46,7 @@ struct GameObject {
     float rotation_degrees = 0.0f;
     bool flip_x = false;
     bool flip_y = false;
+    int sorting_order = 0;
     std::vector<SpriteAnimation> animations;
     std::string active_animation;
     std::size_t animation_frame = 0;
@@ -149,6 +150,7 @@ static GameObject load_object(const json& source,
         object.rotation_degrees = component.value("rotation", 0.0f);
         object.flip_x = component.value("flip_x", false);
         object.flip_y = component.value("flip_y", false);
+        object.sorting_order = component.value("sorting_order", 0);
         if (component.contains("source_rect") && component["source_rect"].is_array() &&
             component["source_rect"].size() >= 4) {
             object.source_rect = {
@@ -701,7 +703,15 @@ int main(int argc, char** argv) {
 
             SDL_SetRenderDrawColor(renderer, background.r, background.g, background.b, background.a);
             SDL_RenderClear(renderer);
-            for (auto& object : objects) {
+            std::vector<GameObject*> render_objects;
+            render_objects.reserve(objects.size());
+            for (auto& object : objects) render_objects.push_back(&object);
+            std::stable_sort(render_objects.begin(), render_objects.end(),
+                [](const GameObject* left, const GameObject* right) {
+                    return left->sorting_order < right->sorting_order;
+                });
+            for (auto* object_ptr : render_objects) {
+                auto& object = *object_ptr;
                 if (!object.visible) continue;
                 SDL_FRect screen_rect{
                     (object.rect.x - camera_x) * camera_zoom + viewport_width * 0.5f,
