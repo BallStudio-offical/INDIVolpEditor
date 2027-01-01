@@ -807,6 +807,31 @@ private:
             if (env_.context.sprite_set_visible) env_.context.sprite_set_visible(as_bool(args[0]));
             return true;
         }
+        if (name == "Particles.burst") {
+            if (args.size() != 1) throw std::runtime_error("Particles.burst(count) expects 1 argument");
+            if (!env_.context.particles_burst) throw std::runtime_error("Particles.burst requires a ParticleEmitter component");
+            const int count = static_cast<int>(std::clamp(arg_number(0), 0.0, 8192.0));
+            env_.context.particles_burst(count);
+            return true;
+        }
+        if (name == "Particles.set_emitting") {
+            if (args.size() != 1) throw std::runtime_error("Particles.set_emitting(value) expects 1 argument");
+            if (!env_.context.particles_set_emitting) throw std::runtime_error("Particles.set_emitting requires a ParticleEmitter component");
+            env_.context.particles_set_emitting(as_bool(args[0]));
+            return true;
+        }
+        if (name == "Particles.set_rate") {
+            if (args.size() != 1) throw std::runtime_error("Particles.set_rate(rate) expects 1 argument");
+            if (!env_.context.particles_set_rate) throw std::runtime_error("Particles.set_rate requires a ParticleEmitter component");
+            env_.context.particles_set_rate(static_cast<float>(std::clamp(arg_number(0), 0.0, 10000.0)));
+            return true;
+        }
+        if (name == "Particles.clear") {
+            if (!args.empty()) throw std::runtime_error("Particles.clear() expects no arguments");
+            if (!env_.context.particles_clear) throw std::runtime_error("Particles.clear requires a ParticleEmitter component");
+            env_.context.particles_clear();
+            return true;
+        }
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
