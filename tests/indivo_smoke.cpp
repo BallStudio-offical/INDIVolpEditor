@@ -193,6 +193,47 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_time_scale_and_pause_api() {
+    const auto path = write_temp_script("indivo_time_scale_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    self.scale_start = Time.scale
+    self.delta = Time.delta
+    self.real_delta = Time.real_delta
+    self.real_elapsed = Time.real_elapsed
+    Time.pause()
+    self.paused = Time.is_paused
+    Time.resume()
+    self.resumed = Time.scale
+    Time.set_scale(0.5)
+    self.slow = Time.scale
+    Time.scale = 2
+    self.fast = Time.scale
+)INDIVO");
+
+    float scale = 1.0f;
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.time_scale = &scale;
+    context.delta_time = 0.016;
+    context.elapsed_time = 3.0;
+    context.real_delta_time = 0.025;
+    context.real_elapsed_time = 5.5;
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "scale_start") == 1.0);
+    assert(std::abs(field_number(fields, "delta") - 0.016) < 0.0001);
+    assert(std::abs(field_number(fields, "real_delta") - 0.025) < 0.0001);
+    assert(std::abs(field_number(fields, "real_elapsed") - 5.5) < 0.0001);
+    assert(std::get<bool>(fields.at("paused")));
+    assert(field_number(fields, "resumed") == 1.0);
+    assert(field_number(fields, "slow") == 0.5);
+    assert(field_number(fields, "fast") == 2.0);
+    assert(scale == 2.0f);
+    std::filesystem::remove(path);
+}
+
 static void test_text_and_button_ui_api() {
     const auto path = write_temp_script("indivo_text_button_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -376,6 +417,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_time_scale_and_pause_api();
     test_text_and_button_ui_api();
     test_collision_exit_events();
     test_save_api();
