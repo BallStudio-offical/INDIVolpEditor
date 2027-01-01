@@ -656,6 +656,20 @@ private:
             if (index >= args.size()) throw std::runtime_error("Missing argument for " + name);
             return as_number(args[index]);
         };
+        auto raycast_hit = [&]() -> IndivoRaycastHit {
+            if (args.size() != 5 && args.size() != 6)
+                throw std::runtime_error("Physics2D.raycast_* expects (origin_x, origin_y, direction_x, direction_y, max_distance[, layer_mask])");
+            const double raw_mask = args.size() == 6 ? arg_number(5) : 4294967295.0;
+            const auto mask = static_cast<std::uint32_t>(
+                std::clamp(raw_mask, 0.0, 4294967295.0));
+            if (!env_.context.raycast) return {};
+            return env_.context.raycast(
+                static_cast<float>(arg_number(0)),
+                static_cast<float>(arg_number(1)),
+                static_cast<float>(arg_number(2)),
+                static_cast<float>(arg_number(3)),
+                static_cast<float>(arg_number(4)), mask);
+        };
         auto key_state = [&](std::size_t index, bool previous) -> bool {
             const auto code = key_from_name(arg_string(index));
             if (code == SDL_SCANCODE_UNKNOWN) return false;
@@ -792,6 +806,31 @@ private:
             if (!env_.context.body_set_velocity) throw std::runtime_error("Rigidbody2D.set_velocity requires a Rigidbody2D component");
             env_.context.body_set_velocity(static_cast<float>(arg_number(0)), static_cast<float>(arg_number(1)));
             return true;
+        }
+
+        if (name == "Physics2D.raycast_id") {
+            const auto hit = raycast_hit();
+            return hit.hit ? hit.object_id : std::string{};
+        }
+        if (name == "Physics2D.raycast_distance") {
+            const auto hit = raycast_hit();
+            return hit.hit ? static_cast<double>(hit.distance) : -1.0;
+        }
+        if (name == "Physics2D.raycast_x") {
+            const auto hit = raycast_hit();
+            return hit.hit ? static_cast<double>(hit.point_x) : 0.0;
+        }
+        if (name == "Physics2D.raycast_y") {
+            const auto hit = raycast_hit();
+            return hit.hit ? static_cast<double>(hit.point_y) : 0.0;
+        }
+        if (name == "Physics2D.raycast_normal_x") {
+            const auto hit = raycast_hit();
+            return hit.hit ? static_cast<double>(hit.normal_x) : 0.0;
+        }
+        if (name == "Physics2D.raycast_normal_y") {
+            const auto hit = raycast_hit();
+            return hit.hit ? static_cast<double>(hit.normal_y) : 0.0;
         }
 
         if (name == "Physics2D.overlaps" || name == "Physics2D.is_overlapping")
