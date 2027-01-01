@@ -40,7 +40,12 @@ int main() {
         assert(loaded.erase("music_enabled"));
         assert(!loaded.has("music_enabled"));
         assert(!loaded.erase("not_found"));
+        loaded.set("temporary", std::string("remove me"));
+        loaded.clear();
+        assert(loaded.size() == 0);
+        assert(loaded.dirty());
         loaded.set("high_score", 1500.0);
+        loaded.set("player_name", std::string("Test Pilot"));
         loaded.flush();
     }
 
