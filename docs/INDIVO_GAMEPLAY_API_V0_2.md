@@ -171,9 +171,24 @@ Collision query functions:
 - `Physics2D.just_exited("object_id")` — an overlap with this object ended this frame, including when the other object was removed.
 - `Physics2D.just_exited_tag("hazard")` — an overlap with any object carrying this tag ended this frame.
 - `Physics2D.overlap_count()` — number of current overlaps.
+- `Physics2D.raycast_id(x, y, dx, dy, max_distance[, layer_mask])` — ID of the nearest collider hit, or an empty string.
+- `Physics2D.raycast_distance(...)` — distance to the nearest hit, or `-1` when there is no hit.
+- `Physics2D.raycast_x(...)`, `Physics2D.raycast_y(...)` — world-space hit point; zero when there is no hit.
+- `Physics2D.raycast_normal_x(...)`, `Physics2D.raycast_normal_y(...)` — hit surface normal; zero when there is no hit.
+ 
+Ray directions are normalized internally, and distance is measured in world units. The optional mask defaults to all layers. Raycasts inspect AABB colliders, including trigger colliders. A ray beginning inside a collider reports distance 0 and a zero normal.
 
-These are AABB queries, not a complete collision engine. Dynamic bodies resolve against static colliders on the horizontal and vertical axes, including side walls, floors and ceilings. The solver uses adaptive substeps to reduce tunnelling but does not guarantee continuous collision detection at every speed. Dynamic-to-dynamic solid resolution, polygon and circle shapes, one-way platforms, joints, and a full contact event system are not implemented yet. Collision pairs are filtered mutually: A's mask must include B's layer and B's mask must include A's layer.
+Example: Dynamic bodies resolve against static colliders on the horizontal and vertical axes, including side walls, floors and ceilings. The solver uses adaptive substeps to reduce tunnelling but does not guarantee continuous collision detection at every speed. Dynamic-to-dynamic solid resolution, polygon and circle shapes, one-way platforms, joints, and a full contact event system are not implemented yet. Collision pairs are filtered mutually: A's mask must include B's layer and B's mask must include A's layer.
 
+```python
+def update(self, dt):
+    hit_id = Physics2D.raycast_id(self.x, self.y, 1, 0, 300)
+    if hit_id != "":
+        distance = Physics2D.raycast_distance(self.x, self.y, 1, 0, 300)
+        print("Obstacle:", hit_id, "distance:", distance)
+```
+
+These are AABB queries, not a complete collision engine.
 ## Collision materials and layers
 
 `Rigidbody2D` supports optional `mass` (default 1, clamped to 0.001–1,000,000), `restitution`, and `friction` (both in the range 0–1). Mass controls how much a dynamic body responds to an impact. Restitution controls the bounce at a solid contact; friction reduces tangent velocity at contact. A value of 0 is the default for restitution and friction.
