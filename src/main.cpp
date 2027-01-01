@@ -1303,8 +1303,24 @@ int main(int argc, char** argv) {
                         static_cast<float>(object.tile_height)
                     };
                     SDL_FRect tile_rect{};
-                    for (int row = 0; row < object.tilemap_height; ++row) {
-                        for (int column = 0; column < object.tilemap_width; ++column) {
+                    const float visible_left = camera_x - static_cast<float>(viewport_width) / (2.0f * camera_zoom);
+                    const float visible_right = camera_x + static_cast<float>(viewport_width) / (2.0f * camera_zoom);
+                    const float visible_top = camera_y - static_cast<float>(viewport_height) / (2.0f * camera_zoom);
+                    const float visible_bottom = camera_y + static_cast<float>(viewport_height) / (2.0f * camera_zoom);
+                    const int first_column = std::clamp(
+                        static_cast<int>(std::floor((visible_left - object.rect.x) / world_tile_width)),
+                        0, object.tilemap_width);
+                    const int end_column = std::clamp(
+                        static_cast<int>(std::ceil((visible_right - object.rect.x) / world_tile_width)),
+                        0, object.tilemap_width);
+                    const int first_row = std::clamp(
+                        static_cast<int>(std::floor((visible_top - object.rect.y) / world_tile_height)),
+                        0, object.tilemap_height);
+                    const int end_row = std::clamp(
+                        static_cast<int>(std::ceil((visible_bottom - object.rect.y) / world_tile_height)),
+                        0, object.tilemap_height);
+                    for (int row = first_row; row < end_row; ++row) {
+                        for (int column = first_column; column < end_column; ++column) {
                             const int tile_id = object.tilemap_cells[
                                 static_cast<std::size_t>(row) * static_cast<std::size_t>(object.tilemap_width) +
                                 static_cast<std::size_t>(column)];
