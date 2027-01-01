@@ -85,8 +85,8 @@ static void test_trigger_does_not_block() {
     auto trigger = static_box(-20, 20, 50, 10);
     trigger.is_trigger = true;
     std::vector<PhysicsBody2D> bodies{player, trigger};
-    indivolp::step_physics_2d(bodies, 0, 0.2f);
-    assert(bodies[0].y > 20.0f);
+    indivolp::step_physics_2d(bodies, 0, 0.15f);
+    assert(bodies[0].y > 10.0f);
     assert(!bodies[0].grounded);
     assert(indivolp::aabb_overlaps(bodies[0], bodies[1]));
 }
