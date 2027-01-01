@@ -79,6 +79,8 @@ struct GameObject {
     std::unordered_set<std::string> fired_timers;
     std::vector<std::string> overlaps;
     std::vector<std::string> previous_overlaps;
+    std::unordered_map<std::string, std::string> overlap_tags;
+    std::unordered_map<std::string, std::string> previous_overlap_tags;
 };
 
 struct SpawnRequest {
@@ -557,7 +559,9 @@ int main(int argc, char** argv) {
             // Trigger and solid overlap pairs are calculated for every collider pair.
             for (auto& object : objects) {
                 object.previous_overlaps = object.overlaps;
+                object.previous_overlap_tags = object.overlap_tags;
                 object.overlaps.clear();
+                object.overlap_tags.clear();
             }
             for (std::size_t i = 0; i < objects.size(); ++i) {
                 if (!objects[i].has_collider) continue;
@@ -567,6 +571,8 @@ int main(int argc, char** argv) {
                         !indivolp::aabb_overlaps(physics_bodies[i], physics_bodies[j])) continue;
                     objects[i].overlaps.push_back(objects[j].id);
                     objects[j].overlaps.push_back(objects[i].id);
+                    objects[i].overlap_tags[objects[j].id] = objects[j].tag;
+                    objects[j].overlap_tags[objects[i].id] = objects[i].tag;
                 }
             }
 
@@ -667,14 +673,23 @@ int main(int argc, char** argv) {
                     return current && !previous;
                 };
                 context.entered_tag = [&](const std::string& tag) {
-                    for (const auto& id : object.overlaps) {
-                        const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
-                            return candidate.id == id;
-                        });
-                        if (found != objects.end() && found->tag == tag) {
-                            const bool was_there = std::find(object.previous_overlaps.begin(), object.previous_overlaps.end(), id) != object.previous_overlaps.end();
-                            if (!was_there) return true;
-                        }
+                    for (const auto& [id, current_tag] : object.overlap_tags) {
+                        if (current_tag == tag &&
+                            std::find(object.previous_overlaps.begin(), object.previous_overlaps.end(), id) == object.previous_overlaps.end())
+                            return true;
+                    }
+                    return false;
+                };
+                context.exited_id = [&](const std::string& id) {
+                    const bool was_there = std::find(object.previous_overlaps.begin(), object.previous_overlaps.end(), id) != object.previous_overlaps.end();
+                    const bool still_here = std::find(object.overlaps.begin(), object.overlaps.end(), id) != object.overlaps.end();
+                    return was_there && !still_here;
+                };
+                context.exited_tag = [&](const std::string& tag) {
+                    for (const auto& [id, previous_tag] : object.previous_overlap_tags) {
+                        if (previous_tag == tag &&
+                            std::find(object.overlaps.begin(), object.overlaps.end(), id) == object.overlaps.end())
+                            return true;
                     }
                     return false;
                 };
