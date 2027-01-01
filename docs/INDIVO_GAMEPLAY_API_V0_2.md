@@ -368,6 +368,7 @@ API:
 - `Save.set(key, value)` — store a number, boolean, or string. Keys must contain 1–256 characters.
 - `Save.has(key)` — check whether a key exists.
 - `Save.delete(key)` — remove a key; returns whether it existed.
+- `Save.clear()` — remove all saved keys.
 - `Save.flush()` — write pending changes to disk. The runtime also flushes pending changes during normal shutdown.
 
 Do not call `Save.flush()` every frame. Update values when gameplay changes them and flush at checkpoints, menus, or other deliberate save points. Save data is project-local; it is not automatically synchronized across devices or uploaded to a server.
