@@ -49,12 +49,13 @@ Persistent fields currently support numbers, booleans, and strings. They are not
 
 Keyboard:
 - `Input.is_key_down("A")`
-- `Input.just_pressed("SPACE")`
+- `Input.just_pressed("SPACE")` — true only on the press frame.
+- `Input.just_released("SPACE")` — true only on the release frame.
 - `Input.axis("LEFT", "RIGHT")` — returns -1, 0, or 1.
 
 Mouse:
 - `Input.mouse_down()`
-- `Input.just_mouse_pressed()`
+- `Input.just_mouse_pressed()`, `Input.just_mouse_released()`
 - `Input.mouse_x`, `Input.mouse_y` — screen-space mouse position.
 - `Input.mouse_world_x`, `Input.mouse_world_y` — mouse position converted into world coordinates using the active 2D camera.
 
