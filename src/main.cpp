@@ -34,6 +34,11 @@ struct GameObject {
     SDL_FRect rect{0, 0, 64, 64};
     SDL_Color color{220, 220, 230, 255};
     SDL_Texture* texture = nullptr;
+    SDL_FRect source_rect{0, 0, 0, 0};
+    bool has_source_rect = false;
+    float rotation_degrees = 0.0f;
+    bool flip_x = false;
+    bool flip_y = false;
     std::unique_ptr<IndivoScript> script;
 
     bool visible = true;
@@ -129,6 +134,21 @@ static GameObject load_object(const json& source,
         const auto& component = components["SpriteRenderer"];
         object.color = read_color(component.value("color", json::array({255, 255, 255, 255})), object.color);
         object.visible = component.value("visible", true);
+        object.rotation_degrees = component.value("rotation", 0.0f);
+        object.flip_x = component.value("flip_x", false);
+        object.flip_y = component.value("flip_y", false);
+        if (component.contains("source_rect") && component["source_rect"].is_array() &&
+            component["source_rect"].size() >= 4) {
+            object.source_rect = {
+                component["source_rect"][0].get<float>(),
+                component["source_rect"][1].get<float>(),
+                component["source_rect"][2].get<float>(),
+                component["source_rect"][3].get<float>()
+            };
+            if (object.source_rect.w <= 0.0f || object.source_rect.h <= 0.0f)
+                throw std::runtime_error("SpriteRenderer.source_rect width and height must be positive on object '" + object.name + "'");
+            object.has_source_rect = true;
+        }
         if (component.contains("texture") && component["texture"].is_string()) {
             const auto path = safe_project_path(root, component["texture"].get<std::string>(), "Texture");
             if (!std::filesystem::is_regular_file(path))
@@ -513,7 +533,12 @@ int main(int argc, char** argv) {
                 if (object.texture) {
                     SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
                     SDL_SetTextureAlphaMod(object.texture, object.color.a);
-                    SDL_RenderTexture(renderer, object.texture, nullptr, &object.rect);
+                    const SDL_FlipMode flip =
+                        static_cast<SDL_FlipMode>((object.flip_x ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE) |
+                                                  (object.flip_y ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE));
+                    SDL_RenderTextureRotated(renderer, object.texture,
+                        object.has_source_rect ? &object.source_rect : nullptr,
+                        &object.rect, object.rotation_degrees, nullptr, flip);
                 } else {
                     SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
                     SDL_RenderFillRect(renderer, &object.rect);
