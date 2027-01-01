@@ -27,6 +27,7 @@ jobs:
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item build/Release/indivolp-runtime.exe package/
           Copy-Item -Recurse examples/EmptyProject package/EmptyProject
+          Copy-Item -Recurse examples/3DProject package/3DProject
           Copy-Item -Recurse test package/test
           @'
           @echo off
