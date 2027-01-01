@@ -774,6 +774,18 @@ private:
 
         if (name == "Scene.exists" || name == "Scene.has_object")
             return env_.context.object_exists && env_.context.object_exists(arg_string(0));
+        if (name == "Scene.find_by_tag" || name == "Scene.find_tag")
+            return env_.context.find_by_tag ? env_.context.find_by_tag(arg_string(0)) : std::string{};
+        if (name == "Scene.find_by_name")
+            return env_.context.find_by_name ? env_.context.find_by_name(arg_string(0)) : std::string{};
+        if (name == "Scene.get_name")
+            return env_.context.get_object_name ? env_.context.get_object_name(arg_string(0)) : std::string{};
+        if (name == "Scene.get_tag")
+            return env_.context.get_object_tag ? env_.context.get_object_tag(arg_string(0)) : std::string{};
+        if (name == "Scene.count_tag")
+            return env_.context.count_tag ? static_cast<double>(env_.context.count_tag(arg_string(0))) : 0.0;
+        if (name == "Scene.destroy_tag")
+            return env_.context.destroy_tag ? static_cast<double>(env_.context.destroy_tag(arg_string(0))) : 0.0;
         if (name == "Scene.spawn") {
             if (args.size() < 1 || args.size() > 3) throw std::runtime_error("Scene.spawn(prefab[, x, y]) expects 1 to 3 arguments");
             const float x = args.size() > 1 ? static_cast<float>(arg_number(1)) : 0.0f;
