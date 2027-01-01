@@ -48,6 +48,16 @@ struct GameObject {
     SDL_FRect rect{0, 0, 64, 64};
     SDL_Color color{220, 220, 230, 255};
     SDL_Texture* texture = nullptr;
+    SDL_Texture* tilemap_texture = nullptr;
+    int tile_width = 16;
+    int tile_height = 16;
+    int tile_columns = 1;
+    int tilemap_width = 0;
+    int tilemap_height = 0;
+    float tile_scale = 1.0f;
+    SDL_Color tilemap_color{255, 255, 255, 255};
+    std::vector<int> tilemap_cells;
+    bool has_tilemap = false;
     SDL_FRect source_rect{0, 0, 0, 0};
     bool has_source_rect = false;
     float rotation_degrees = 0.0f;
@@ -336,6 +346,51 @@ static GameObject load_object(const json& source,
             object.texture = texture_cache.load(renderer, root,
                 component["texture"].get<std::string>(), object.name);
         }
+    }
+
+    if (components.contains("Tilemap2D")) {
+        const auto& component = components["Tilemap2D"];
+        const std::string texture_path = component.value("texture", std::string{});
+        if (texture_path.empty())
+            throw std::runtime_error("Tilemap2D requires a project-relative 'texture' path on object '" + object.name + "'");
+        object.tilemap_texture = texture_cache.load(renderer, root, texture_path, object.name);
+        object.tile_width = component.value("tile_width", 16);
+        object.tile_height = component.value("tile_height", 16);
+        object.tile_columns = component.value("columns", 1);
+        object.tilemap_width = component.value("map_width", 0);
+        object.tilemap_height = component.value("map_height", 0);
+        object.tile_scale = std::clamp(component.value("scale", 1.0f), 0.1f, 16.0f);
+        object.tilemap_color = read_color(component.value("color", json::array({255, 255, 255, 255})),
+                                           SDL_Color{255, 255, 255, 255});
+        object.sorting_order = component.value("sorting_order", object.sorting_order);
+
+        if (object.tile_width <= 0 || object.tile_height <= 0 ||
+            object.tile_width > 4096 || object.tile_height > 4096 ||
+            object.tile_columns <= 0 || object.tile_columns > 4096 ||
+            object.tilemap_width <= 0 || object.tilemap_height <= 0 ||
+            object.tilemap_width > 4096 || object.tilemap_height > 4096)
+            throw std::runtime_error("Tilemap2D has invalid tile or map dimensions on object '" + object.name + "'");
+        const std::size_t cell_count =
+            static_cast<std::size_t>(object.tilemap_width) *
+            static_cast<std::size_t>(object.tilemap_height);
+        if (cell_count > 2u * 1024u * 1024u)
+            throw std::runtime_error("Tilemap2D exceeds the 2,097,152 cell safety limit on object '" + object.name + "'");
+        if (!component.contains("tiles") || !component["tiles"].is_array() ||
+            component["tiles"].size() != cell_count)
+            throw std::runtime_error("Tilemap2D.tiles must contain exactly map_width * map_height integers on object '" + object.name + "'");
+
+        object.tilemap_cells.reserve(cell_count);
+        for (const auto& value : component["tiles"]) {
+            if (!value.is_number_integer())
+                throw std::runtime_error("Tilemap2D tile IDs must be integers (-1 for empty)");
+            const int tile_id = value.get<int>();
+            if (tile_id < -1)
+                throw std::runtime_error("Tilemap2D tile IDs must be -1 or greater");
+            object.tilemap_cells.push_back(tile_id);
+        }
+        object.has_tilemap = true;
+        if (!components.contains("SpriteRenderer") && !components.contains("Button2D"))
+            object.draw_rect = false;
     }
 
     if (components.contains("SpriteAnimator")) {
