@@ -62,6 +62,11 @@ struct IndivoContext {
     std::function<void(bool)> particles_set_emitting;
     std::function<void(float)> particles_set_rate;
     std::function<void()> particles_clear;
+    std::function<IndivoValue(const std::string&, const IndivoValue&)> save_get;
+    std::function<void(const std::string&, const IndivoValue&)> save_set;
+    std::function<bool(const std::string&)> save_has;
+    std::function<bool(const std::string&)> save_delete;
+    std::function<void()> save_flush;
 };
 
 class IndivoScript {
