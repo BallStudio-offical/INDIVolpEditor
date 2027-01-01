@@ -87,6 +87,78 @@ void resolve_vertical(PhysicsBody2D& body,
         }
     }
 }
+
+void resolve_dynamic_pairs(std::vector<PhysicsBody2D>& bodies) {
+    constexpr int kIterations = 4;
+    for (int iteration = 0; iteration < kIterations; ++iteration) {
+        for (std::size_t i = 0; i < bodies.size(); ++i) {
+            auto& a = bodies[i];
+            if (!a.has_rigidbody || !a.dynamic || !a.has_collider || a.is_trigger) continue;
+
+            for (std::size_t j = i + 1; j < bodies.size(); ++j) {
+                auto& b = bodies[j];
+                if (!b.has_rigidbody || !b.dynamic || !b.has_collider || b.is_trigger ||
+                    !collision_filter_allows(a, b) || !aabb_overlaps(a, b))
+                    continue;
+
+                const float overlap_x = std::min(a.x + a.width, b.x + b.width) -
+                                        std::max(a.x, b.x);
+                const float overlap_y = std::min(a.y + a.height, b.y + b.height) -
+                                        std::max(a.y, b.y);
+                if (overlap_x <= 0.0f || overlap_y <= 0.0f) continue;
+
+                const float inverse_mass_a = 1.0f / std::max(0.001f, a.mass);
+                const float inverse_mass_b = 1.0f / std::max(0.001f, b.mass);
+                const float inverse_mass_sum = inverse_mass_a + inverse_mass_b;
+                const float restitution = std::max(a.restitution, b.restitution);
+                const float friction = std::max(a.friction, b.friction);
+
+                if (overlap_x < overlap_y) {
+                    const float normal_x =
+                        (a.x + a.width * 0.5f < b.x + b.width * 0.5f) ? 1.0f : -1.0f;
+                    const float correction = overlap_x / inverse_mass_sum;
+                    a.x -= normal_x * correction * inverse_mass_a;
+                    b.x += normal_x * correction * inverse_mass_b;
+
+                    const float relative_normal = (b.velocity_x - a.velocity_x) * normal_x;
+                    if (relative_normal < 0.0f) {
+                        const float impulse = -(1.0f + restitution) *
+                                              relative_normal / inverse_mass_sum;
+                        a.velocity_x -= impulse * inverse_mass_a * normal_x;
+                        b.velocity_x += impulse * inverse_mass_b * normal_x;
+                        const float tangent_impulse = std::clamp(
+                            -(b.velocity_y - a.velocity_y) / inverse_mass_sum,
+                            -impulse * friction, impulse * friction);
+                        a.velocity_y -= tangent_impulse * inverse_mass_a;
+                        b.velocity_y += tangent_impulse * inverse_mass_b;
+                    }
+                } else {
+                    const float normal_y =
+                        (a.y + a.height * 0.5f < b.y + b.height * 0.5f) ? 1.0f : -1.0f;
+                    const float correction = overlap_y / inverse_mass_sum;
+                    a.y -= normal_y * correction * inverse_mass_a;
+                    b.y += normal_y * correction * inverse_mass_b;
+
+                    const float relative_normal = (b.velocity_y - a.velocity_y) * normal_y;
+                    if (relative_normal < 0.0f) {
+                        const float impulse = -(1.0f + restitution) *
+                                              relative_normal / inverse_mass_sum;
+                        a.velocity_y -= impulse * inverse_mass_a * normal_y;
+                        b.velocity_y += impulse * inverse_mass_b * normal_y;
+                        const float tangent_impulse = std::clamp(
+                            -(b.velocity_x - a.velocity_x) / inverse_mass_sum,
+                            -impulse * friction, impulse * friction);
+                        a.velocity_x -= tangent_impulse * inverse_mass_a;
+                        b.velocity_x += tangent_impulse * inverse_mass_b;
+                    }
+                    if (normal_y > 0.0f) a.grounded = true;
+                    else b.grounded = true;
+                }
+            }
+        }
+    }
+}
+
 } // namespace
 
 bool aabb_overlaps(const PhysicsBody2D& a, const PhysicsBody2D& b) {
@@ -109,6 +181,7 @@ void step_physics_2d(std::vector<PhysicsBody2D>& bodies, float gravity, float de
         body.grounded = false;
         if (!std::isfinite(body.velocity_x)) body.velocity_x = 0.0f;
         if (!std::isfinite(body.velocity_y)) body.velocity_y = 0.0f;
+        body.mass = std::clamp(body.mass, 0.001f, 1000000.0f);
         body.restitution = std::clamp(body.restitution, 0.0f, 1.0f);
         body.friction = std::clamp(body.friction, 0.0f, 1.0f);
     }
@@ -137,6 +210,8 @@ void step_physics_2d(std::vector<PhysicsBody2D>& bodies, float gravity, float de
             resolve_vertical(body, bodies, dy);
         }
     }
+
+    resolve_dynamic_pairs(bodies);
 }
 
 } // namespace indivolp
