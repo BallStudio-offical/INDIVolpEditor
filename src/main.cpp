@@ -62,6 +62,7 @@ struct GameObject {
     std::unique_ptr<IndivoScript> script;
 
     bool visible = true;
+    bool draw_rect = true;
     bool has_rigidbody = false;
     bool dynamic = false;
     bool has_collider = false;
@@ -487,6 +488,9 @@ static GameObject load_object(const json& source,
         const float font_size = std::clamp(component.value("font_size", 24.0f), 6.0f, 192.0f);
         object.font = font_cache.load(root, font_path, font_size, object.name);
         object.text_dirty = true;
+        if (!components.contains("SpriteRenderer") && !components.contains("Button2D") &&
+            !source.contains("color") && !source.contains("type"))
+            object.draw_rect = false;
     }
 
     if (components.contains("IndivoScript")) {
@@ -1114,7 +1118,7 @@ int main(int argc, char** argv) {
                     SDL_RenderTextureRotated(renderer, object.texture,
                         object.has_source_rect ? &object.source_rect : nullptr,
                         &screen_rect, object.rotation_degrees, nullptr, flip);
-                } else {
+                } else if (object.draw_rect || object.has_button) {
                     SDL_SetRenderDrawColor(renderer, render_color.r, render_color.g, render_color.b, render_color.a);
                     SDL_RenderFillRect(renderer, &screen_rect);
                 }
