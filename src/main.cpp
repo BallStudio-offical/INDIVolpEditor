@@ -1393,10 +1393,14 @@ int main(int argc, char** argv) {
                         static_cast<float>(object.tile_height)
                     };
                     SDL_FRect tile_rect{};
-                    const float visible_left = camera_x - static_cast<float>(viewport_width) / (2.0f * camera_zoom);
-                    const float visible_right = camera_x + static_cast<float>(viewport_width) / (2.0f * camera_zoom);
-                    const float visible_top = camera_y - static_cast<float>(viewport_height) / (2.0f * camera_zoom);
-                    const float visible_bottom = camera_y + static_cast<float>(viewport_height) / (2.0f * camera_zoom);
+                    const float visible_left = object.screen_space ? 0.0f :
+                        camera_x - static_cast<float>(viewport_width) / (2.0f * camera_zoom);
+                    const float visible_right = object.screen_space ? static_cast<float>(viewport_width) :
+                        camera_x + static_cast<float>(viewport_width) / (2.0f * camera_zoom);
+                    const float visible_top = object.screen_space ? 0.0f :
+                        camera_y - static_cast<float>(viewport_height) / (2.0f * camera_zoom);
+                    const float visible_bottom = object.screen_space ? static_cast<float>(viewport_height) :
+                        camera_y + static_cast<float>(viewport_height) / (2.0f * camera_zoom);
                     const int first_column = std::clamp(
                         static_cast<int>(std::floor((visible_left - object.rect.x) / world_tile_width)),
                         0, object.tilemap_width);
@@ -1421,12 +1425,19 @@ int main(int argc, char** argv) {
                             source_rect.x = static_cast<float>(atlas_column * object.tile_width);
                             source_rect.y = static_cast<float>(atlas_row * object.tile_height);
 
-                            tile_rect.x = (object.rect.x + static_cast<float>(column) * world_tile_width - camera_x) *
-                                          camera_zoom + viewport_width * 0.5f;
-                            tile_rect.y = (object.rect.y + static_cast<float>(row) * world_tile_height - camera_y) *
-                                          camera_zoom + viewport_height * 0.5f;
-                            tile_rect.w = world_tile_width * camera_zoom;
-                            tile_rect.h = world_tile_height * camera_zoom;
+                            if (object.screen_space) {
+                                tile_rect.x = object.rect.x + static_cast<float>(column) * world_tile_width;
+                                tile_rect.y = object.rect.y + static_cast<float>(row) * world_tile_height;
+                                tile_rect.w = world_tile_width;
+                                tile_rect.h = world_tile_height;
+                            } else {
+                                tile_rect.x = (object.rect.x + static_cast<float>(column) * world_tile_width - camera_x) *
+                                              camera_zoom + viewport_width * 0.5f;
+                                tile_rect.y = (object.rect.y + static_cast<float>(row) * world_tile_height - camera_y) *
+                                              camera_zoom + viewport_height * 0.5f;
+                                tile_rect.w = world_tile_width * camera_zoom;
+                                tile_rect.h = world_tile_height * camera_zoom;
+                            }
                             SDL_RenderTexture(renderer, object.tilemap_texture, &source_rect, &tile_rect);
                         }
                     }
@@ -1462,12 +1473,14 @@ int main(int argc, char** argv) {
                             1.0f - particle.age / std::max(0.01f, particle.lifetime), 0.0f, 1.0f);
                         const auto alpha = static_cast<Uint8>(
                             static_cast<float>(particle.color.a) * life_fraction);
-                        const float size = particle.size * camera_zoom;
-                        SDL_FRect particle_rect{
-                            (particle.x - camera_x) * camera_zoom + viewport_width * 0.5f - size * 0.5f,
-                            (particle.y - camera_y) * camera_zoom + viewport_height * 0.5f - size * 0.5f,
-                            size, size
-                        };
+                        const float size = particle.size * (object.screen_space ? 1.0f : camera_zoom);
+                        SDL_FRect particle_rect = object.screen_space
+                            ? SDL_FRect{particle.x - size * 0.5f, particle.y - size * 0.5f, size, size}
+                            : SDL_FRect{
+                                (particle.x - camera_x) * camera_zoom + viewport_width * 0.5f - size * 0.5f,
+                                (particle.y - camera_y) * camera_zoom + viewport_height * 0.5f - size * 0.5f,
+                                size, size
+                            };
                         SDL_SetRenderDrawColor(renderer, particle.color.r, particle.color.g,
                                                particle.color.b, alpha);
                         SDL_RenderFillRect(renderer, &particle_rect);
