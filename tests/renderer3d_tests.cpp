@@ -165,7 +165,7 @@ static void test_point_light_falls_off_with_distance() {
 
     Instance surface;
     surface.mesh = make_plane();
-    surface.transform.rotation_degrees = {90,0,0};
+    surface.transform.rotation_degrees = {-90,0,0};
     surface.material.ambient = 0.0f;
     surface.material.diffuse = 1.0f;
     surface.material.color = {255,255,255,255};
