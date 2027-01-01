@@ -174,6 +174,24 @@ static void test_transform_scale_and_group_selectors(const std::filesystem::path
     assert(rotation == 30);
 }
 
+static void test_quoted_attribute_values_with_spaces(const std::filesystem::path& root) {
+    write_file(root / "attributes.ivstyle", R"CSS(
+[name="Big Panel"] { z-index: 4; }
+[class="hud score"] { width: 96px; }
+)CSS");
+
+    int order = 0;
+    float width = 32;
+    IndivoStyleTarget target;
+    target.name = "Big Panel";
+    target.class_name = "hud score";
+    target.sorting_order = &order;
+    target.width = &width;
+    apply_indivo_styles(root, json{{"styles", "attributes.ivstyle"}}, {target});
+    assert(order == 4);
+    assert(width == 96.0f);
+}
+
 static void test_legacy_style_compatibility(const std::filesystem::path& root) {
     write_file(root / "legacy.ivstyle", ".legacy { color: #123456; opacity: 0.5; }");
     SDL_Color color{255, 255, 255, 255};
@@ -219,6 +237,7 @@ int main() {
 
     test_selectors_cascade_variables_and_visual_properties(root);
     test_transform_scale_and_group_selectors(root);
+    test_quoted_attribute_values_with_spaces(root);
     test_legacy_style_compatibility(root);
     test_invalid_property_and_selector_are_reported(root);
 
