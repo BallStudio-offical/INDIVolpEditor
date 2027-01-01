@@ -15,6 +15,7 @@ public:
     bool has(const std::string& key) const;
     void set(const std::string& key, const IndivoValue& value);
     bool erase(const std::string& key);
+    void clear();
     void flush();
 
     bool dirty() const { return dirty_; }
