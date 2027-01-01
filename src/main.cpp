@@ -2,6 +2,7 @@
 #include "indivo.hpp"
 #include "indivo_style.hpp"
 #include "audio.hpp"
+#include "physics2d.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -60,9 +61,13 @@ struct GameObject {
     bool has_collider = false;
     bool is_trigger = false;
     bool grounded = false;
+    std::uint32_t collision_layer = 1u;
+    std::uint32_t collision_mask = 0xFFFFFFFFu;
     float vx = 0.0f;
     float vy = 0.0f;
     float gravity_scale = 1.0f;
+    float restitution = 0.0f;
+    float friction = 0.0f;
 
     std::unordered_map<std::string, IndivoValue> fields;
     std::unordered_map<std::string, double> timer_deadlines;
@@ -249,11 +254,15 @@ static GameObject load_object(const json& source,
         object.gravity_scale = component.value("gravity_scale", 1.0f);
         object.vx = component.value("velocity_x", object.vx);
         object.vy = component.value("velocity_y", object.vy);
+        object.restitution = std::clamp(component.value("restitution", 0.0f), 0.0f, 1.0f);
+        object.friction = std::clamp(component.value("friction", 0.0f), 0.0f, 1.0f);
     }
     if (components.contains("BoxCollider2D")) {
         const auto& component = components["BoxCollider2D"];
         object.has_collider = true;
         object.is_trigger = component.value("is_trigger", false);
+        object.collision_layer = component.value("layer", 1u);
+        object.collision_mask = component.value("mask", 0xFFFFFFFFu);
     }
 
     if (components.contains("IndivoScript")) {
@@ -452,33 +461,30 @@ int main(int argc, char** argv) {
             const float mouse_world_y =
                 (mouse_y - static_cast<float>(viewport_height) * 0.5f) / camera_zoom + camera_y;
 
-            // Basic 2D dynamic-body step. Only objects with Rigidbody2D are simulated.
-            for (auto& object : objects) {
-                if (!object.has_rigidbody || !object.dynamic) continue;
-                object.grounded = false;
-                const float previous_bottom = object.rect.y + object.rect.h;
-                object.vy += gravity * object.gravity_scale * dt;
-                object.rect.x += object.vx * dt;
-                object.rect.y += object.vy * dt;
-
-                if (object.has_collider && !object.is_trigger && object.vy >= 0.0f) {
-                    for (const auto& other : objects) {
-                        if (&other == &object || !other.has_collider || other.is_trigger) continue;
-                        const bool other_static = !other.has_rigidbody || !other.dynamic;
-                        if (!other_static) continue;
-                        const float new_bottom = object.rect.y + object.rect.h;
-                        const bool crossed_top = previous_bottom <= other.rect.y + 2.0f &&
-                                                 new_bottom >= other.rect.y;
-                        const bool horizontal_overlap =
-                            object.rect.x < other.rect.x + other.rect.w &&
-                            object.rect.x + object.rect.w > other.rect.x;
-                        if (crossed_top && horizontal_overlap) {
-                            object.rect.y = other.rect.y - object.rect.h;
-                            object.vy = 0.0f;
-                            object.grounded = true;
-                        }
-                    }
-                }
+            // Run the reusable axis-separated 2D rigidbody solver.
+            std::vector<indivolp::PhysicsBody2D> physics_bodies;
+            physics_bodies.reserve(objects.size());
+            for (const auto& object : objects) {
+                indivolp::PhysicsBody2D body;
+                body.id = object.id;
+                body.x = object.rect.x; body.y = object.rect.y;
+                body.width = object.rect.w; body.height = object.rect.h;
+                body.velocity_x = object.vx; body.velocity_y = object.vy;
+                body.gravity_scale = object.gravity_scale;
+                body.restitution = object.restitution; body.friction = object.friction;
+                body.layer = object.collision_layer; body.mask = object.collision_mask;
+                body.has_rigidbody = object.has_rigidbody; body.dynamic = object.dynamic;
+                body.has_collider = object.has_collider; body.is_trigger = object.is_trigger;
+                body.grounded = object.grounded;
+                physics_bodies.push_back(std::move(body));
+            }
+            indivolp::step_physics_2d(physics_bodies, gravity, dt);
+            for (std::size_t i = 0; i < objects.size(); ++i) {
+                objects[i].rect.x = physics_bodies[i].x;
+                objects[i].rect.y = physics_bodies[i].y;
+                objects[i].vx = physics_bodies[i].velocity_x;
+                objects[i].vy = physics_bodies[i].velocity_y;
+                objects[i].grounded = physics_bodies[i].grounded;
             }
 
             // Trigger and solid overlap pairs are calculated for every collider pair.
@@ -489,7 +495,16 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0; i < objects.size(); ++i) {
                 if (!objects[i].has_collider) continue;
                 for (std::size_t j = i + 1; j < objects.size(); ++j) {
-                    if (!objects[j].has_collider || !overlaps(objects[i], objects[j])) continue;
+                    if (!objects[j].has_collider) continue;
+                    indivolp::PhysicsBody2D a, b;
+                    a.x = objects[i].rect.x; a.y = objects[i].rect.y;
+                    a.width = objects[i].rect.w; a.height = objects[i].rect.h;
+                    a.layer = objects[i].collision_layer; a.mask = objects[i].collision_mask;
+                    b.x = objects[j].rect.x; b.y = objects[j].rect.y;
+                    b.width = objects[j].rect.w; b.height = objects[j].rect.h;
+                    b.layer = objects[j].collision_layer; b.mask = objects[j].collision_mask;
+                    if (!indivolp::collision_filter_allows(a, b) ||
+                        !indivolp::aabb_overlaps(a, b)) continue;
                     objects[i].overlaps.push_back(objects[j].id);
                     objects[j].overlaps.push_back(objects[i].id);
                 }
