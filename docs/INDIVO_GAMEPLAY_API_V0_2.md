@@ -251,6 +251,53 @@ Available functions:
 
 An object without `SpriteAnimator` can still render a static texture and use flip, rotation, and visibility controls. Animation data belongs to each object; no special object names are required.
 
+## Particle emitters
+
+Add a `ParticleEmitter` component to an object to create a continuous effect. All settings are optional:
+
+```json
+"ParticleEmitter": {
+  "emitting": true,
+  "rate": 24,
+  "lifetime": 0.8,
+  "speed_min": 35,
+  "speed_max": 90,
+  "angle": -90,
+  "spread": 60,
+  "gravity_scale": 0.25,
+  "size": 5,
+  "max_particles": 300,
+  "color": [255, 190, 80, 255]
+}
+```
+
+The emitter is positioned at the center of its owner object. Angles are in degrees; `-90` points upward in the 2D screen coordinate system. The emitter automatically generates particles at `rate` particles per second while `emitting` is true. Each particle moves independently, is affected by the configured gravity scale, fades as its lifetime ends, and is removed when its lifetime expires. The maximum is clamped to 1–8192 particles per emitter.
+
+Control an attached emitter from that object's script:
+
+```python
+def start(self):
+    Particles.set_emitting(false)
+
+def update(self, dt):
+    if Input.just_pressed("SPACE"):
+        Particles.burst(24)
+    if Input.just_pressed("E"):
+        Particles.set_emitting(true)
+    if Input.just_pressed("Q"):
+        Particles.set_emitting(false)
+    if Input.just_pressed("C"):
+        Particles.clear()
+```
+
+Available functions:
+- `Particles.burst(count)` — emit up to `count` particles immediately at the owner object's center, respecting the particle cap.
+- `Particles.set_emitting(bool)` — enable or pause continuous emission.
+- `Particles.set_rate(rate)` — change continuous emission rate (0–10000 particles/second).
+- `Particles.clear()` — remove all current particles and reset the emission accumulator.
+
+These functions require the calling object to have a `ParticleEmitter` component. Particles are visual effects, not scene objects: they do not have colliders, scripts, IDs, or independent scene lifecycles.
+
 ## 2D camera
 
 The scene-level camera uses world-space center coordinates. Its defaults preserve the original view: window center and zoom 1.
