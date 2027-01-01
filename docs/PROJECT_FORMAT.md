@@ -148,6 +148,8 @@ Block comments (`/* ... */`) are supported.
 | `outline`, `outline-width`, `outline-color`, `outline-style` | Aliases for the border properties. |
 | `box-shadow-color`, `box-shadow-offset-x`, `box-shadow-offset-y`, `box-shadow-blur` | Draws a rectangular drop shadow; blur is approximated with layered translucent rectangles. |
 
+Button pseudo-state rules route `background-color` into the corresponding Button2D color slot; these colors are selected dynamically by the runtime. Other declarations in a pseudo-state rule, such as `border-color` or `opacity`, are applied as ordinary object styles at scene load.
+
 Button pseudo-state example:
 
 ```css
@@ -165,8 +167,7 @@ Button pseudo-state example:
 }
 
 .button:disabled {
-    background-color: #555b68;
-    opacity: 0.55;
+    background-color: rgba(85, 91, 104, 0.55);
 }
 ```
 
