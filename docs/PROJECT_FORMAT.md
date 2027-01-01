@@ -127,6 +127,7 @@ Each action value can be one key name or an array of key names. Supported names 
 - `ParticleEmitter`: optional 2D particle system attached to any object. Supports `emitting`, `rate` (particles/second), `lifetime`, `speed_min`, `speed_max`, `angle` and `spread` (degrees), `gravity_scale`, `size`, `max_particles` (clamped to 1–8192), and RGBA `color`. The emitter origin is the center of its owner object. Script controls are documented in the Indivo gameplay API.
 - `Tilemap2D`: optional atlas-backed grid renderer. Requires project-relative `texture`, `tile_width`, `tile_height`, `columns`, `map_width`, `map_height`, and a row-major `tiles` integer array with exactly `map_width * map_height` cells. Tile ID 0 is the first atlas cell, then IDs advance left-to-right and top-to-bottom; `-1` leaves a cell empty. Optional `scale`, RGBA `color`, and `sorting_order` control size, tint, and layer order. Maps are capped at 2,097,152 cells.
 - `TilemapCollider2D`: optional static collision geometry for a Tilemap2D. Requires `solid_tiles` (an array of tile IDs that should collide); optional `layer` and `mask` use the same mutual filtering rules as BoxCollider2D. Consecutive solid cells are merged into static rectangular bodies before the physics step. The merged solid rectangle count is capped at 65,536 per tilemap. Tilemap solids participate in blocking physics but are not individual scene objects and do not appear in Physics2D overlap query results.
+- `Canvas2D`: optional coordinate mode for an object and its visual components. `mode: "world"` (default) uses the camera and world coordinates. `mode: "screen"` uses window-output pixel coordinates and is unaffected by the camera. This is useful for HUD labels and screen-space buttons.
 - `TextRenderer`: optional font-rendered UTF-8 text. Requires a project-relative `font` path to a TrueType/OpenType font file. Supports `text`, `font_size` (6–192), RGBA `color`, and `wrap_width` (0 means line breaks only). Text is anchored at the object's Transform position and rendered through the 2D camera.
 - `Button2D`: optional clickable world-space rectangular button. Supports `enabled`, `normal_color`, `hover_color`, `pressed_color`, and `disabled_color`. Hit testing uses the object's Transform rectangle; the uppermost overlapping button by `sorting_order` receives the click. Combine with `TextRenderer` for a labeled button.
 - `Rigidbody2D`: `body_type` is `static` or `dynamic`; `gravity_scale`, `mass`, `velocity_x`, `velocity_y`, `restitution`, and `friction` are optional. Mass defaults to 1 and is clamped to 0.001–1,000,000; restitution and friction are clamped to 0–1.
@@ -134,6 +135,39 @@ Each action value can be one key name or an array of key names. Supported names 
 - `IndivoScript`: loads an Indivo script from a project-relative `source` path. The runtime calls `start(self)` once and `update(self, dt)` each frame. The interpreter supports conditionals, numeric `for`/ `while` loops, persistent per-object fields, and built-in gameplay APIs described in `INDIVO_GAMEPLAY_API_V0_2.md`.
 
 Objects do not receive movement, physics, collision, or input behavior because of their names. Behavior comes from components.
+
+## Screen-space UI example
+
+A screen-space object uses window-output pixel coordinates. It does not move when the gameplay camera pans or zooms:
+
+```json
+{
+  "id": "play_button",
+  "name": "Play Button",
+  "position": [40, 40],
+  "size": [240, 64],
+  "components": {
+    "Canvas2D": { "mode": "screen" },
+    "Button2D": {
+      "enabled": true,
+      "normal_color": [40, 80, 140, 255],
+      "hover_color": [60, 110, 180, 255],
+      "pressed_color": [25, 55, 100, 255]
+    },
+    "TextRenderer": {
+      "font": "assets/fonts/Roboto-Regular.ttf",
+      "font_size": 24,
+      "text": "Play",
+      "color": [255, 255, 255, 255]
+    },
+    "IndivoScript": {
+      "source": "scripts/play_button.indivo"
+    }
+  }
+}
+```
+
+Screen-space coordinates currently use renderer output pixels. Automatic anchors, responsive layout, safe-area handling, and DPI-independent scaling are not yet provided; projects should choose their own coordinates for each target window size.
 
 ## Tilemap2D example
 
