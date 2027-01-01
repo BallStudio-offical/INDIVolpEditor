@@ -67,6 +67,7 @@ struct GameObject {
     float vx = 0.0f;
     float vy = 0.0f;
     float gravity_scale = 1.0f;
+    float mass = 1.0f;
     float restitution = 0.0f;
     float friction = 0.0f;
     bool has_particle_emitter = false;
@@ -287,6 +288,7 @@ static GameObject load_object(const json& source,
         const auto body_type = component.value("body_type", std::string("dynamic"));
         object.dynamic = body_type == "dynamic";
         object.gravity_scale = component.value("gravity_scale", 1.0f);
+        object.mass = std::clamp(component.value("mass", 1.0f), 0.001f, 1000000.0f);
         object.vx = component.value("velocity_x", object.vx);
         object.vy = component.value("velocity_y", object.vy);
         object.restitution = std::clamp(component.value("restitution", 0.0f), 0.0f, 1.0f);
@@ -529,6 +531,7 @@ int main(int argc, char** argv) {
                 body.width = object.rect.w; body.height = object.rect.h;
                 body.velocity_x = object.vx; body.velocity_y = object.vy;
                 body.gravity_scale = object.gravity_scale;
+                body.mass = object.mass;
                 body.restitution = object.restitution; body.friction = object.friction;
                 body.layer = object.collision_layer; body.mask = object.collision_mask;
                 body.has_rigidbody = object.has_rigidbody; body.dynamic = object.dynamic;
