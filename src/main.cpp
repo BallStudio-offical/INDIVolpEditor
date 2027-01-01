@@ -638,6 +638,7 @@ int main(int argc, char** argv) {
                 };
                 context.save_has = [&](const std::string& key) { return save_data->has(key); };
                 context.save_delete = [&](const std::string& key) { return save_data->erase(key); };
+                context.save_clear = [&]() { save_data->clear(); };
                 context.save_flush = [&]() { save_data->flush(); };
 
                 context.overlaps_id = [&](const std::string& id) {
