@@ -1210,6 +1210,42 @@ int main(int argc, char** argv) {
                     else if (object.button_hovered) render_color = object.button_hover_color;
                     else render_color = object.button_normal_color;
                 }
+                if (object.has_tilemap && object.tilemap_texture) {
+                    SDL_SetTextureColorMod(object.tilemap_texture,
+                        object.tilemap_color.r, object.tilemap_color.g, object.tilemap_color.b);
+                    SDL_SetTextureAlphaMod(object.tilemap_texture, object.tilemap_color.a);
+
+                    const float world_tile_width = static_cast<float>(object.tile_width) * object.tile_scale;
+                    const float world_tile_height = static_cast<float>(object.tile_height) * object.tile_scale;
+                    SDL_FRect source_rect{
+                        0.0f, 0.0f,
+                        static_cast<float>(object.tile_width),
+                        static_cast<float>(object.tile_height)
+                    };
+                    SDL_FRect tile_rect{};
+                    for (int row = 0; row < object.tilemap_height; ++row) {
+                        for (int column = 0; column < object.tilemap_width; ++column) {
+                            const int tile_id = object.tilemap_cells[
+                                static_cast<std::size_t>(row) * static_cast<std::size_t>(object.tilemap_width) +
+                                static_cast<std::size_t>(column)];
+                            if (tile_id < 0) continue;
+
+                            const int atlas_column = tile_id % object.tile_columns;
+                            const int atlas_row = tile_id / object.tile_columns;
+                            source_rect.x = static_cast<float>(atlas_column * object.tile_width);
+                            source_rect.y = static_cast<float>(atlas_row * object.tile_height);
+
+                            tile_rect.x = (object.rect.x + static_cast<float>(column) * world_tile_width - camera_x) *
+                                          camera_zoom + viewport_width * 0.5f;
+                            tile_rect.y = (object.rect.y + static_cast<float>(row) * world_tile_height - camera_y) *
+                                          camera_zoom + viewport_height * 0.5f;
+                            tile_rect.w = world_tile_width * camera_zoom;
+                            tile_rect.h = world_tile_height * camera_zoom;
+                            SDL_RenderTexture(renderer, object.tilemap_texture, &source_rect, &tile_rect);
+                        }
+                    }
+                }
+
                 if (object.texture) {
                     SDL_SetTextureColorMod(object.texture, render_color.r, render_color.g, render_color.b);
                     SDL_SetTextureAlphaMod(object.texture, render_color.a);
