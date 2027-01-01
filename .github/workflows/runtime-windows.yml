@@ -1,4 +1,9 @@
 name: INDIVolp Runtime Windows Build
+
+concurrency:
+  group: indivolp-runtime-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
