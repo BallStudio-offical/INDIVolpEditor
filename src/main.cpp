@@ -1427,6 +1427,33 @@ int main(int argc, char** argv) {
                     else if (object.button_hovered) render_color = object.button_hover_color;
                     else render_color = object.button_normal_color;
                 }
+                const float visual_scale = object.screen_space ? 1.0f : camera_zoom;
+
+                // CSS-like box-shadow: several translucent expanded rectangles approximate blur.
+                if (object.shadow_color.a > 0) {
+                    const float offset_x = object.shadow_offset_x * visual_scale;
+                    const float offset_y = object.shadow_offset_y * visual_scale;
+                    const float blur = object.shadow_blur * visual_scale;
+                    const int layers = blur > 0.0f
+                        ? std::clamp(static_cast<int>(std::ceil(blur / 3.0f)), 1, 8) : 0;
+                    for (int layer = layers; layer >= 0; --layer) {
+                        const float spread = layers == 0 ? 0.0f :
+                            blur * static_cast<float>(layer + 1) / static_cast<float>(layers + 1);
+                        SDL_FRect shadow_rect{
+                            screen_rect.x + offset_x - spread * 0.5f,
+                            screen_rect.y + offset_y - spread * 0.5f,
+                            screen_rect.w + spread,
+                            screen_rect.h + spread
+                        };
+                        const Uint8 alpha = static_cast<Uint8>(
+                            static_cast<unsigned>(object.shadow_color.a) /
+                            static_cast<unsigned>(layers + 1));
+                        SDL_SetRenderDrawColor(renderer, object.shadow_color.r,
+                            object.shadow_color.g, object.shadow_color.b, alpha);
+                        SDL_RenderFillRect(renderer, &shadow_rect);
+                    }
+                }
+
                 if (object.has_tilemap && object.tilemap_texture) {
                     SDL_SetTextureColorMod(object.tilemap_texture,
                         object.tilemap_color.r, object.tilemap_color.g, object.tilemap_color.b);
@@ -1504,12 +1531,36 @@ int main(int argc, char** argv) {
                     SDL_RenderFillRect(renderer, &screen_rect);
                 }
 
+                if (object.border_width > 0.0f && object.border_color.a > 0) {
+                    const float thickness = std::min(object.border_width * visual_scale,
+                                                      std::min(screen_rect.w, screen_rect.h) * 0.5f);
+                    SDL_SetRenderDrawColor(renderer, object.border_color.r,
+                        object.border_color.g, object.border_color.b, object.border_color.a);
+                    SDL_FRect border_top{screen_rect.x, screen_rect.y, screen_rect.w, thickness};
+                    SDL_FRect border_bottom{screen_rect.x, screen_rect.y + screen_rect.h - thickness,
+                                            screen_rect.w, thickness};
+                    SDL_FRect border_left{screen_rect.x, screen_rect.y, thickness, screen_rect.h};
+                    SDL_FRect border_right{screen_rect.x + screen_rect.w - thickness, screen_rect.y,
+                                           thickness, screen_rect.h};
+                    SDL_RenderFillRect(renderer, &border_top);
+                    SDL_RenderFillRect(renderer, &border_bottom);
+                    SDL_RenderFillRect(renderer, &border_left);
+                    SDL_RenderFillRect(renderer, &border_right);
+                }
+
                 if (object.text_texture) {
+                    const float text_width = static_cast<float>(object.text_width) * visual_scale;
+                    const float text_height = static_cast<float>(object.text_height) * visual_scale;
+                    float text_x = screen_rect.x;
+                    if (object.text_align == "center")
+                        text_x += (screen_rect.w - text_width) * 0.5f;
+                    else if (object.text_align == "right")
+                        text_x += screen_rect.w - text_width;
                     SDL_FRect text_rect{
-                        screen_rect.x,
-                        screen_rect.y,
-                        static_cast<float>(object.text_width) * camera_zoom,
-                        static_cast<float>(object.text_height) * camera_zoom
+                        text_x + object.text_offset_x * visual_scale,
+                        screen_rect.y + object.text_offset_y * visual_scale,
+                        text_width,
+                        text_height
                     };
                     SDL_RenderTexture(renderer, object.text_texture, nullptr, &text_rect);
                 }
