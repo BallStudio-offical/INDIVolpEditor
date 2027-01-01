@@ -470,9 +470,15 @@ Do not call `Save.flush()` every frame. Update values when gameplay changes them
 - `Math.clamp(value, min, max)`
 - `Math.lerp(a, b, t)`
 - `Math.floor(x)`, `Math.ceil(x)`, `Math.round(x)`
-- `Math.sqrt(x)`, `Math.sin(x)`, `Math.cos(x)`
+- `Math.sqrt(x)`, `Math.sin(x)`, `Math.cos(x)`, `Math.tan(x)`
+- `Math.atan(x)`, `Math.atan2(y, x)`, `Math.pow(base, exponent)`, `Math.exp(x)`, `Math.log(x)`
+- `Math.sign(x)`, `Math.distance(x1, y1, x2, y2)`
+- `Math.move_towards(current, target, max_delta)`, `Math.smoothstep(edge0, edge1, value)`
+- `Math.deg_to_rad(degrees)`, `Math.rad_to_deg(radians)`
 - `Math.pi`
-- `Random.range(min, max)`
+- `Random.range(min, max)` — floating-point sample.
+- `Random.integer(min, max)` — inclusive integer sample.
+- `Random.boolean()` — random boolean.
 
 Angles for trigonometric functions use radians.
 
