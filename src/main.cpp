@@ -47,6 +47,7 @@ struct GameObject {
     std::string name;
     std::string tag;
     std::string style_class;
+    std::vector<std::string> style_components;
     SDL_FRect rect{0, 0, 64, 64};
     SDL_Color color{220, 220, 230, 255};
     SDL_Texture* texture = nullptr;
@@ -80,6 +81,13 @@ struct GameObject {
     bool visible = true;
     bool draw_rect = true;
     bool screen_space = false;
+    bool pointer_events = true;
+    float border_width = 0.0f;
+    SDL_Color border_color{255, 255, 255, 255};
+    SDL_Color shadow_color{0, 0, 0, 0};
+    float shadow_offset_x = 0.0f;
+    float shadow_offset_y = 0.0f;
+    float shadow_blur = 0.0f;
     bool has_rigidbody = false;
     bool dynamic = false;
     bool has_collider = false;
@@ -98,6 +106,11 @@ struct GameObject {
 
     TTF_Font* font = nullptr;
     SDL_Texture* text_texture = nullptr;
+    std::string font_path;
+    float font_size = 24.0f;
+    std::string text_align = "left";
+    float text_offset_x = 0.0f;
+    float text_offset_y = 0.0f;
     std::string text;
     int text_width = 0;
     int text_height = 0;
@@ -333,6 +346,8 @@ static GameObject load_object(const json& source,
     const json empty = json::object();
     const json& components = source.contains("components") && source["components"].is_object()
         ? source["components"] : empty;
+    for (auto it = components.begin(); it != components.end(); ++it)
+        object.style_components.push_back(it.key());
 
     if (components.contains("Canvas2D")) {
         const auto& component = components["Canvas2D"];
@@ -596,16 +611,16 @@ static GameObject load_object(const json& source,
 
     if (components.contains("TextRenderer")) {
         const auto& component = components["TextRenderer"];
-        const std::string font_path = component.value("font", std::string{});
-        if (font_path.empty())
+        object.font_path = component.value("font", std::string{});
+        if (object.font_path.empty())
             throw std::runtime_error("TextRenderer requires a project-relative 'font' path on object '" + object.name + "'");
         object.has_text_renderer = true;
         object.text = component.value("text", std::string{});
         object.text_wrap_width = std::clamp(component.value("wrap_width", 0), 0, 8192);
         object.text_color = read_color(component.value("color", json::array({255, 255, 255, 255})),
                                        SDL_Color{255, 255, 255, 255});
-        const float font_size = std::clamp(component.value("font_size", 24.0f), 6.0f, 192.0f);
-        object.font = font_cache.load(root, font_path, font_size, object.name);
+        object.font_size = std::clamp(component.value("font_size", 24.0f), 6.0f, 192.0f);
+        object.font = font_cache.load(root, object.font_path, object.font_size, object.name);
         object.text_dirty = true;
         if (!components.contains("SpriteRenderer") && !components.contains("Button2D") &&
             !source.contains("color") && !source.contains("type"))
@@ -775,9 +790,51 @@ int main(int argc, char** argv) {
         auto apply_scene_styles = [&]() {
             std::vector<IndivoStyleTarget> targets;
             targets.reserve(objects.size());
-            for (auto& object : objects)
-                targets.push_back({object.style_class, &object.color});
+            for (auto& object : objects) {
+                IndivoStyleTarget target;
+                target.id = object.id;
+                target.name = object.name;
+                target.tag = object.tag;
+                target.class_name = object.style_class;
+                target.component_names = object.style_components;
+                target.color = &object.color;
+                target.text_color = object.has_text_renderer ? &object.text_color : nullptr;
+                target.tilemap_color = object.has_tilemap ? &object.tilemap_color : nullptr;
+                target.button_normal_color = object.has_button ? &object.button_normal_color : nullptr;
+                target.button_hover_color = object.has_button ? &object.button_hover_color : nullptr;
+                target.button_pressed_color = object.has_button ? &object.button_pressed_color : nullptr;
+                target.button_disabled_color = object.has_button ? &object.button_disabled_color : nullptr;
+                target.border_color = &object.border_color;
+                target.shadow_color = &object.shadow_color;
+                target.x = &object.rect.x;
+                target.y = &object.rect.y;
+                target.width = &object.rect.w;
+                target.height = &object.rect.h;
+                target.rotation = &object.rotation_degrees;
+                target.border_width = &object.border_width;
+                target.shadow_offset_x = &object.shadow_offset_x;
+                target.shadow_offset_y = &object.shadow_offset_y;
+                target.shadow_blur = &object.shadow_blur;
+                target.font_size = object.has_text_renderer ? &object.font_size : nullptr;
+                target.text_offset_x = &object.text_offset_x;
+                target.text_offset_y = &object.text_offset_y;
+                target.sorting_order = &object.sorting_order;
+                target.visible = &object.visible;
+                target.pointer_events = &object.pointer_events;
+                target.text_align = object.has_text_renderer ? &object.text_align : nullptr;
+                target.is_button = object.has_button;
+                target.is_text = object.has_text_renderer;
+                target.is_tilemap = object.has_tilemap;
+                target.screen_space = object.screen_space;
+                targets.push_back(std::move(target));
+            }
             apply_indivo_styles(project.root, scene, std::move(targets));
+            for (auto& object : objects) {
+                if (!object.has_text_renderer) continue;
+                object.font = font_cache.load(project.root, object.font_path,
+                                              object.font_size, object.name);
+                object.text_dirty = true;
+            }
         };
 
         auto destroy_all_objects = [&]() {
@@ -870,7 +927,8 @@ int main(int argc, char** argv) {
             std::string hovered_button_id;
             int hovered_button_order = std::numeric_limits<int>::min();
             for (const auto& object : objects) {
-                if (!object.has_button || !object.button_enabled || !object.visible) continue;
+                if (!object.has_button || !object.button_enabled || !object.visible ||
+                    !object.pointer_events) continue;
                 const float pointer_x = object.screen_space ? mouse_x : mouse_world_x;
                 const float pointer_y = object.screen_space ? mouse_y : mouse_world_y;
                 const bool contains_pointer =
