@@ -31,7 +31,7 @@ struct PhysicsBody2D {
 bool aabb_overlaps(const PhysicsBody2D& a, const PhysicsBody2D& b);
 bool collision_filter_allows(const PhysicsBody2D& a, const PhysicsBody2D& b);
 
-// Axis-separated 2D solver. Dynamic bodies resolve against static bodies.
+// Axis-separated 2D solver with static and dynamic AABB contacts.
 // Trigger bodies participate in overlap queries but never block movement.
 void step_physics_2d(std::vector<PhysicsBody2D>& bodies, float gravity, float delta_time);
 
