@@ -9,7 +9,8 @@ MyProject/
 ├── scenes/
 │   └── main.scene.json
 ├── assets/
-└── scripts/
+├── scripts/
+└── user_data/        # created automatically when save data is flushed
 ```
 
 ## project.json
@@ -23,6 +24,8 @@ MyProject/
 ```
 
 All paths are relative to the project folder. The entry scene and texture paths may not escape that folder.
+
+The runtime stores persistent Indivo values in `user_data/save.json`. This folder/file is created automatically when a script calls `Save.flush()` or when pending save changes are written during normal game shutdown. Supported stored values are numbers, booleans, and strings.
 
 ## Scene
 
