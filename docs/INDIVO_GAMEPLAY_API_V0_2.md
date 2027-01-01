@@ -204,6 +204,25 @@ Both colliders must accept each other for an interaction. For example, a player 
 
 The current solver resolves dynamic-to-static axis-aligned box contacts on the left, right, top and bottom. It uses adaptive time substeps to reduce tunnelling. Dynamic-to-dynamic solid contacts and a formal continuous-collision guarantee are not provided.
 
+## Rigidbody2D control from scripts
+
+The owning object's rigidbody state is available as `self.velocity_x`, `self.velocity_y`, and `self.mass`. `self.has_rigidbody` reports whether the object has a Rigidbody2D component. Velocity fields can be assigned directly.
+
+- `Rigidbody2D.add_force(x, y)` — add force for this frame; velocity changes by `force * dt / mass`. Call each update while the force should remain active.
+- `Rigidbody2D.apply_impulse(x, y)` — apply an instantaneous impulse; velocity changes by `impulse / mass`.
+- `Rigidbody2D.set_velocity(x, y)` — set linear velocity directly.
+
+The same functions are available under `Physics2D.add_force`, `Physics2D.apply_impulse`, and `Physics2D.set_velocity`. These commands require the current object to have a dynamic Rigidbody2D. They do not operate on a different object by ID.
+
+```python
+def update(self, dt):
+    if Input.just_pressed("SPACE") and self.grounded:
+        Rigidbody2D.apply_impulse(0, -self.mass * 420)
+
+    if Input.is_key_down("D"):
+        Rigidbody2D.add_force(900, 0)
+```
+
 ## Spawning and deleting objects
 
 Define reusable object templates in the scene's top-level `prefabs` object:
