@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -86,6 +87,17 @@ struct GameObject {
 struct SpawnRequest {
     json data;
 };
+
+static int mouse_button_index(std::string name) {
+    std::transform(name.begin(), name.end(), name.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    if (name == "LEFT" || name == "LMB") return 0;
+    if (name == "RIGHT" || name == "RMB") return 1;
+    if (name == "MIDDLE" || name == "MMB") return 2;
+    if (name == "X1" || name == "BACK") return 3;
+    if (name == "X2" || name == "FORWARD") return 4;
+    return -1;
+}
 
 static SDL_Color read_color(const json& value, SDL_Color fallback) {
     if (!value.is_array() || value.size() < 3) return fallback;
@@ -495,6 +507,7 @@ int main(int argc, char** argv) {
 
         std::array<bool, SDL_SCANCODE_COUNT> previous_keys{};
         bool previous_mouse_down = false;
+        std::array<bool, 5> previous_mouse_buttons{};
         bool running = true;
         double elapsed_time = 0.0;
         Uint64 previous_tick = SDL_GetTicks();
@@ -503,11 +516,17 @@ int main(int argc, char** argv) {
         physics_bodies.reserve(objects.size());
 
         while (running) {
+            float mouse_wheel_x = 0.0f;
+            float mouse_wheel_y = 0.0f;
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
                 if (event.type == SDL_EVENT_QUIT ||
                     (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE))
                     running = false;
+                else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+                    mouse_wheel_x += event.wheel.x;
+                    mouse_wheel_y += event.wheel.y;
+                }
             }
             if (!running) break;
 
@@ -520,7 +539,14 @@ int main(int argc, char** argv) {
             float mouse_x = 0.0f;
             float mouse_y = 0.0f;
             const Uint32 mouse_state = SDL_GetMouseState(&mouse_x, &mouse_y);
-            const bool mouse_down = (mouse_state & SDL_BUTTON_LMASK) != 0;
+            const bool mouse_down = (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_LEFT)) != 0;
+            const std::array<bool, 5> mouse_buttons{
+                mouse_down,
+                (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_RIGHT)) != 0,
+                (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_MIDDLE)) != 0,
+                (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_X1)) != 0,
+                (mouse_state & SDL_BUTTON_MASK(SDL_BUTTON_X2)) != 0
+            };
             int viewport_width = width;
             int viewport_height = height;
             SDL_GetRenderOutputSize(renderer, &viewport_width, &viewport_height);
@@ -598,6 +624,22 @@ int main(int argc, char** argv) {
                 context.mouse_previous = &previous_mouse_down;
                 context.mouse_x = mouse_x;
                 context.mouse_y = mouse_y;
+                context.mouse_wheel_x = mouse_wheel_x;
+                context.mouse_wheel_y = mouse_wheel_y;
+                context.mouse_button_down = [&](const std::string& name) {
+                    const int index = mouse_button_index(name);
+                    return index >= 0 && mouse_buttons[static_cast<std::size_t>(index)];
+                };
+                context.mouse_button_just_pressed = [&](const std::string& name) {
+                    const int index = mouse_button_index(name);
+                    return index >= 0 && mouse_buttons[static_cast<std::size_t>(index)] &&
+                           !previous_mouse_buttons[static_cast<std::size_t>(index)];
+                };
+                context.mouse_button_just_released = [&](const std::string& name) {
+                    const int index = mouse_button_index(name);
+                    return index >= 0 && !mouse_buttons[static_cast<std::size_t>(index)] &&
+                           previous_mouse_buttons[static_cast<std::size_t>(index)];
+                };
                 context.mouse_world_x = mouse_world_x;
                 context.mouse_world_y = mouse_world_y;
                 context.camera_x = &camera_x;
@@ -880,6 +922,7 @@ int main(int argc, char** argv) {
             for (std::size_t i = 0; i < previous_keys.size(); ++i)
                 previous_keys[i] = keys[i];
             previous_mouse_down = mouse_down;
+            previous_mouse_buttons = mouse_buttons;
         }
 
         if (save_data) save_data->flush();
