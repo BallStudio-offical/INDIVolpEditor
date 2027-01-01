@@ -6,6 +6,8 @@
 #include "particles2d.hpp"
 #include "save_data.hpp"
 
+#include <SDL3_ttf/SDL_ttf.h>
+
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <nlohmann/json.hpp>
@@ -74,6 +76,16 @@ struct GameObject {
     float friction = 0.0f;
     bool has_particle_emitter = false;
     indivolp::ParticleEmitter2D particle_emitter;
+
+    TTF_Font* font = nullptr;
+    SDL_Texture* text_texture = nullptr;
+    std::string text;
+    int text_width = 0;
+    int text_height = 0;
+    int text_wrap_width = 0;
+    SDL_Color text_color{255, 255, 255, 255};
+    bool has_text_renderer = false;
+    bool text_dirty = true;
 
     std::unordered_map<std::string, IndivoValue> fields;
     std::unordered_map<std::string, double> timer_deadlines;
@@ -157,10 +169,94 @@ private:
     std::unordered_map<std::string, SDL_Texture*> textures_;
 };
 
+class FontCache {
+public:
+    ~FontCache() { clear(); }
+
+    TTF_Font* load(const std::filesystem::path& root,
+                   const std::string& relative_path,
+                   float point_size,
+                   const std::string& object_name) {
+        const auto path = safe_project_path(root, relative_path, "Font");
+        if (!std::filesystem::is_regular_file(path))
+            throw std::runtime_error("Font not found for object '" + object_name + "': " + path.string());
+
+        const int normalized_size = std::clamp(static_cast<int>(std::lround(point_size)), 6, 192);
+        const std::string key = path.generic_string() + "#" + std::to_string(normalized_size);
+        const auto found = fonts_.find(key);
+        if (found != fonts_.end()) return found->second;
+
+        if (!initialized_) {
+            if (!TTF_Init())
+                throw std::runtime_error("Cannot initialize SDL_ttf: " + std::string(SDL_GetError()));
+            initialized_ = true;
+        }
+
+        TTF_Font* font = TTF_OpenFont(path.string().c_str(), static_cast<float>(normalized_size));
+        if (!font)
+            throw std::runtime_error("Cannot load font for object '" + object_name + "': " +
+                                     path.string() + " (" + SDL_GetError() + ")");
+        fonts_.emplace(key, font);
+        return font;
+    }
+
+    void clear() {
+        for (auto& [key, font] : fonts_) {
+            (void)key;
+            if (font) TTF_CloseFont(font);
+        }
+        fonts_.clear();
+        if (initialized_) {
+            TTF_Quit();
+            initialized_ = false;
+        }
+    }
+
+    std::size_t size() const { return fonts_.size(); }
+
+private:
+    std::unordered_map<std::string, TTF_Font*> fonts_;
+    bool initialized_ = false;
+};
+
+static void destroy_object_text(GameObject& object) {
+    if (object.text_texture) {
+        SDL_DestroyTexture(object.text_texture);
+        object.text_texture = nullptr;
+    }
+}
+
+static void rebuild_text_texture(GameObject& object, SDL_Renderer* renderer) {
+    if (!object.has_text_renderer || !object.text_dirty) return;
+    destroy_object_text(object);
+    object.text_width = 0;
+    object.text_height = 0;
+
+    if (!object.text.empty()) {
+        if (!object.font) throw std::runtime_error("TextRenderer has no loaded font on object '" + object.name + "'");
+        SDL_Surface* surface = object.text_wrap_width > 0
+            ? TTF_RenderText_Blended_Wrapped(object.font, object.text.c_str(), 0,
+                                             object.text_color, static_cast<int>(object.text_wrap_width))
+            : TTF_RenderText_Blended(object.font, object.text.c_str(), 0, object.text_color);
+        if (!surface)
+            throw std::runtime_error("Cannot render text for object '" + object.name + "': " + SDL_GetError());
+
+        object.text_width = surface->w;
+        object.text_height = surface->h;
+        object.text_texture = SDL_CreateTextureFromSurface(renderer, surface);
+        SDL_DestroySurface(surface);
+        if (!object.text_texture)
+            throw std::runtime_error("Cannot create text texture for object '" + object.name + "': " + SDL_GetError());
+        SDL_SetTextureBlendMode(object.text_texture, SDL_BLENDMODE_BLEND);
+    }
+    object.text_dirty = false;
+}
+
 static GameObject load_object(const json& source,
                               const std::filesystem::path& root,
                               SDL_Renderer* renderer,
                               TextureCache& texture_cache,
+                              FontCache& font_cache,
                               std::uint64_t& next_id) {
     if (!source.is_object()) throw std::runtime_error("Scene objects must be JSON objects");
 
@@ -335,6 +431,21 @@ static GameObject load_object(const json& source,
         const auto color = read_color(component.value("color", json::array({255, 255, 255, 255})),
                                       SDL_Color{255, 255, 255, 255});
         emitter.color = {color.r, color.g, color.b, color.a};
+    }
+
+    if (components.contains("TextRenderer")) {
+        const auto& component = components["TextRenderer"];
+        const std::string font_path = component.value("font", std::string{});
+        if (font_path.empty())
+            throw std::runtime_error("TextRenderer requires a project-relative 'font' path on object '" + object.name + "'");
+        object.has_text_renderer = true;
+        object.text = component.value("text", std::string{});
+        object.text_wrap_width = std::clamp(component.value("wrap_width", 0), 0, 8192);
+        object.text_color = read_color(component.value("color", json::array({255, 255, 255, 255})),
+                                       SDL_Color{255, 255, 255, 255});
+        const float font_size = std::clamp(component.value("font_size", 24.0f), 6.0f, 192.0f);
+        object.font = font_cache.load(root, font_path, font_size, object.name);
+        object.text_dirty = true;
     }
 
     if (components.contains("IndivoScript")) {
