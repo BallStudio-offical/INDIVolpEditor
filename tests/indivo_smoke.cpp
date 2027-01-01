@@ -128,6 +128,13 @@ def update(self, dt):
         self.key_released = 1
     if Input.just_mouse_released():
         self.mouse_released = 1
+    if Input.mouse_button_down("RIGHT"):
+        self.right_down = 1
+    if Input.just_mouse_button_pressed("MIDDLE"):
+        self.middle_pressed = 1
+    if Input.just_mouse_button_released("X1"):
+        self.x1_released = 1
+    self.wheel_y = Input.mouse_wheel_y
 )INDIVO");
 
     bool keys[SDL_SCANCODE_COUNT]{};
@@ -142,11 +149,19 @@ def update(self, dt):
     context.keys_previous = previous;
     context.mouse_down = &mouse_down;
     context.mouse_previous = &previous_mouse_down;
+    context.mouse_wheel_y = -2.0f;
+    context.mouse_button_down = [](const std::string& button) { return button == "RIGHT"; };
+    context.mouse_button_just_pressed = [](const std::string& button) { return button == "MIDDLE"; };
+    context.mouse_button_just_released = [](const std::string& button) { return button == "X1"; };
     context.fields = &fields;
     auto script = IndivoScript::load(path);
     script->update(context, 0.016f);
     assert(field_number(fields, "key_released") == 1.0);
     assert(field_number(fields, "mouse_released") == 1.0);
+    assert(field_number(fields, "right_down") == 1.0);
+    assert(field_number(fields, "middle_pressed") == 1.0);
+    assert(field_number(fields, "x1_released") == 1.0);
+    assert(field_number(fields, "wheel_y") == -2.0);
     std::filesystem::remove(path);
 }
 
