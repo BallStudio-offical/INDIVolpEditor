@@ -193,6 +193,40 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_raycast_indivo_api() {
+    const auto path = write_temp_script("indivo_raycast_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    self.hit_id = Physics2D.raycast_id(1, 2, 1, 0, 100)
+    self.hit_distance = Physics2D.raycast_distance(1, 2, 1, 0, 100, 2)
+    self.hit_x = Physics2D.raycast_x(1, 2, 1, 0, 100)
+    self.hit_y = Physics2D.raycast_y(1, 2, 1, 0, 100)
+    self.normal_x = Physics2D.raycast_normal_x(1, 2, 1, 0, 100)
+    self.normal_y = Physics2D.raycast_normal_y(1, 2, 1, 0, 100)
+    self.missing = Physics2D.raycast_id(1, 2, 1, 0, 1)
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.raycast = [](float x, float y, float dx, float dy, float distance, std::uint32_t mask) {
+        assert(x == 1.0f && y == 2.0f && dx == 1.0f && dy == 0.0f);
+        if (distance < 10.0f) return IndivoRaycastHit{};
+        assert(mask == 2u || mask == 0xFFFFFFFFu);
+        return IndivoRaycastHit{true, "wall_1", 9.0f, 10.0f, 2.0f, -1.0f, 0.0f};
+    };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(std::get<std::string>(fields.at("hit_id")) == "wall_1");
+    assert(field_number(fields, "hit_distance") == 9.0);
+    assert(field_number(fields, "hit_x") == 10.0);
+    assert(field_number(fields, "hit_y") == 2.0);
+    assert(field_number(fields, "normal_x") == -1.0);
+    assert(field_number(fields, "normal_y") == 0.0);
+    assert(std::get<std::string>(fields.at("missing")).empty());
+    std::filesystem::remove(path);
+}
+
 static void test_rigidbody_force_api() {
     const auto path = write_temp_script("indivo_rigidbody_force_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -579,6 +613,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_raycast_indivo_api();
     test_rigidbody_force_api();
     test_input_action_map_api();
     test_expanded_math_api();
