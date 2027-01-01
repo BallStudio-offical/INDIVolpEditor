@@ -120,6 +120,35 @@ end
     std::filesystem::remove(path);
 }
 
+static void test_release_input_events() {
+    const auto path = write_temp_script("indivo_release_input_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    if Input.just_released("A"):
+        self.key_released = 1
+    if Input.just_mouse_released():
+        self.mouse_released = 1
+)INDIVO");
+
+    bool keys[SDL_SCANCODE_COUNT]{};
+    bool previous[SDL_SCANCODE_COUNT]{};
+    keys[SDL_SCANCODE_A] = false;
+    previous[SDL_SCANCODE_A] = true;
+    bool mouse_down = false;
+    bool previous_mouse_down = true;
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.keys_down = keys;
+    context.keys_previous = previous;
+    context.mouse_down = &mouse_down;
+    context.mouse_previous = &previous_mouse_down;
+    context.fields = &fields;
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "key_released") == 1.0);
+    assert(field_number(fields, "mouse_released") == 1.0);
+    std::filesystem::remove(path);
+}
+
 static void test_sprite_and_camera_api() {
     const auto path = write_temp_script("indivo_sprite_camera_smoke.indivo", R"INDIVO(
 def start(self):
@@ -180,6 +209,7 @@ def update(self, dt):
 int main() {
     test_python_style();
     test_luau_style();
+    test_release_input_events();
     test_sprite_and_camera_api();
     std::cout << "Indivo smoke tests passed\n";
     return 0;
