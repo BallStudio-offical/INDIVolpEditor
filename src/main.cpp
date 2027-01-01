@@ -213,6 +213,9 @@ static std::filesystem::path safe_project_path(const std::filesystem::path& root
                                                 const std::string& value,
                                                 const std::string& resource_type);
 
+static std::shared_ptr<indivolp::render3d::Texture2D> load_3d_texture_pixels(
+    const std::filesystem::path& path);
+
 static indivolp::render3d::Scene load_scene_3d(
     const json& scene, const std::filesystem::path& project_root,
     std::unordered_map<std::string, std::shared_ptr<indivolp::render3d::Texture2D>>& texture_cache,
@@ -1186,6 +1189,48 @@ int main(int argc, char** argv) {
             elapsed_time += dt;
 
             const bool* keys = SDL_GetKeyboardState(nullptr);
+            if (camera_3d_controls.enabled && !scene_3d.instances.empty()) {
+                const float turn = camera_3d_controls.look_speed * dt;
+                if (keys[SDL_SCANCODE_LEFT]) camera_3d_controls.yaw -= turn;
+                if (keys[SDL_SCANCODE_RIGHT]) camera_3d_controls.yaw += turn;
+                if (keys[SDL_SCANCODE_UP]) camera_3d_controls.pitch += turn;
+                if (keys[SDL_SCANCODE_DOWN]) camera_3d_controls.pitch -= turn;
+                camera_3d_controls.pitch = std::clamp(camera_3d_controls.pitch, -1.52f, 1.52f);
+
+                const float cp = std::cos(camera_3d_controls.pitch);
+                const indivolp::render3d::Vec3 forward{
+                    std::sin(camera_3d_controls.yaw) * cp,
+                    std::sin(camera_3d_controls.pitch),
+                    std::cos(camera_3d_controls.yaw) * cp
+                };
+                const indivolp::render3d::Vec3 right{
+                    std::cos(camera_3d_controls.yaw), 0.0f,
+                    -std::sin(camera_3d_controls.yaw)
+                };
+                float forward_input = (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f) -
+                                      (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f);
+                float right_input = (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) -
+                                    (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
+                float vertical_input = (keys[SDL_SCANCODE_SPACE] ? 1.0f : 0.0f) -
+                                       (keys[SDL_SCANCODE_LCTRL] ? 1.0f : 0.0f);
+                const float input_length = std::sqrt(forward_input * forward_input +
+                    right_input * right_input + vertical_input * vertical_input);
+                if (input_length > 1.0f) {
+                    forward_input /= input_length;
+                    right_input /= input_length;
+                    vertical_input /= input_length;
+                }
+                const float speed = camera_3d_controls.move_speed *
+                    (keys[SDL_SCANCODE_LSHIFT] ? camera_3d_controls.fast_multiplier : 1.0f) * dt;
+                scene_3d.camera.position.x += (forward.x * forward_input + right.x * right_input) * speed;
+                scene_3d.camera.position.y += (forward.y * forward_input + vertical_input) * speed;
+                scene_3d.camera.position.z += (forward.z * forward_input + right.z * right_input) * speed;
+                scene_3d.camera.target = {
+                    scene_3d.camera.position.x + forward.x,
+                    scene_3d.camera.position.y + forward.y,
+                    scene_3d.camera.position.z + forward.z
+                };
+            }
             float mouse_x = 0.0f;
             float mouse_y = 0.0f;
             const Uint32 mouse_state = SDL_GetMouseState(&mouse_x, &mouse_y);
