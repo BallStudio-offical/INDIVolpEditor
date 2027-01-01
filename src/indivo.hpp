@@ -40,6 +40,8 @@ struct IndivoContext {
     std::function<std::string(const std::string&)> first_overlap_tag;
     std::function<bool(const std::string&)> entered_id;
     std::function<bool(const std::string&)> entered_tag;
+    std::function<bool(const std::string&)> exited_id;
+    std::function<bool(const std::string&)> exited_tag;
     std::function<int()> overlap_count;
     std::function<bool(const std::string&)> object_exists;
     std::function<std::string(const std::string&, float, float)> spawn;
