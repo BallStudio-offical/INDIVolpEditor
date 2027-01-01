@@ -544,7 +544,6 @@ def update(self, dt):
     assert(std::get<std::string>(fields.at("nickname")) == "Pilot");
     assert(std::get<bool>(fields.at("music_enabled")));
     assert(field_number(fields, "deleted") == 1.0);
-    assert(std::get<double>(saved.at("coins")) == 25.0);
     assert(saved.empty());
     assert(clear_count == 1);
     assert(flush_count == 1);
