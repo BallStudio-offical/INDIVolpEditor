@@ -125,6 +125,44 @@ static void test_dynamic_collision_respects_mass() {
     assert(std::abs(bodies[1].velocity_x - 5.0f) < 0.02f);
 }
 
+static void test_raycast_returns_nearest_hit_and_surface_normal() {
+    auto first = static_box(10.0f, 0.0f, 4.0f, 10.0f);
+    first.id = "near_wall";
+    first.layer = 1u;
+    auto second = static_box(20.0f, 0.0f, 4.0f, 10.0f);
+    second.id = "far_wall";
+    second.layer = 2u;
+
+    const std::vector<PhysicsBody2D> bodies{first, second};
+    const auto hit = indivolp::raycast_2d(bodies, 0, 5, 1, 0, 100);
+    assert(hit.has_value());
+    assert(hit->id == "near_wall");
+    assert(std::abs(hit->distance - 10.0f) < 0.001f);
+    assert(std::abs(hit->point_x - 10.0f) < 0.001f);
+    assert(std::abs(hit->point_y - 5.0f) < 0.001f);
+    assert(hit->normal_x == -1.0f);
+    assert(hit->normal_y == 0.0f);
+
+    const auto masked = indivolp::raycast_2d(bodies, 0, 5, 1, 0, 100, 2u);
+    assert(masked.has_value());
+    assert(masked->id == "far_wall");
+    assert(std::abs(masked->distance - 20.0f) < 0.001f);
+}
+
+static void test_raycast_miss_and_origin_inside() {
+    auto box = static_box(10, 10, 10, 10);
+    box.id = "target";
+    const std::vector<PhysicsBody2D> bodies{box};
+
+    assert(!indivolp::raycast_2d(bodies, 0, 0, 1, 0, 5).has_value());
+    assert(!indivolp::raycast_2d(bodies, 0, 0, 0, 0, 50).has_value());
+
+    const auto inside = indivolp::raycast_2d(bodies, 12, 12, 1, 0, 50);
+    assert(inside.has_value());
+    assert(inside->id == "target");
+    assert(inside->distance == 0.0f);
+}
+
 static void test_objects_without_rigidbody_do_not_move() {
     auto decoration = static_box(10, 10, 20, 20);
     const auto original_x = decoration.x;
@@ -144,6 +182,8 @@ int main() {
     test_trigger_does_not_block();
     test_dynamic_bodies_exchange_momentum();
     test_dynamic_collision_respects_mass();
+    test_raycast_returns_nearest_hit_and_surface_normal();
+    test_raycast_miss_and_origin_inside();
     test_objects_without_rigidbody_do_not_move();
     std::cout << "Physics2D tests passed\n";
     return 0;
