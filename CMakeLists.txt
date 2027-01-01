@@ -42,6 +42,7 @@ add_executable(indivolp-runtime
     src/indivo_style.cpp
     src/audio.cpp
     src/physics2d.cpp
+    src/particles2d.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image nlohmann_json::nlohmann_json)
@@ -62,4 +63,11 @@ if(BUILD_TESTING)
     )
     target_include_directories(indivolp-physics-tests PRIVATE src)
     add_test(NAME indivolp-physics2d COMMAND indivolp-physics-tests)
+
+    add_executable(indivolp-particle-tests
+        src/particles2d.cpp
+        tests/particles2d_tests.cpp
+    )
+    target_include_directories(indivolp-particle-tests PRIVATE src)
+    add_test(NAME indivolp-particles2d COMMAND indivolp-particle-tests)
 endif()
