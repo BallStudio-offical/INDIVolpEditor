@@ -55,8 +55,8 @@ Keyboard:
 Mouse:
 - `Input.mouse_down()`
 - `Input.just_mouse_pressed()`
-- `Input.mouse_x`
-- `Input.mouse_y`
+- `Input.mouse_x`, `Input.mouse_y` — screen-space mouse position.
+- `Input.mouse_world_x`, `Input.mouse_world_y` — mouse position converted into world coordinates using the active 2D camera.
 
 Key names supported by the current input mapper include A–Z, SPACE, LEFT, RIGHT, UP, DOWN, SHIFT, CTRL, ENTER and ESCAPE.
 
@@ -185,6 +185,62 @@ if Timer.after("intro-delay", 1.0):
 - `Timer.after(key, seconds)` — becomes true once after the interval, then stays false.
 - Timers survive between frames while their object remains alive.
 - Timers are reset when a scene is unloaded or the object is deleted.
+
+## Sprite animation and rendering controls
+
+Attach `SpriteRenderer` with a project-relative `texture` path. It supports:
+- `source_rect: [x, y, width, height]` to select one frame or tile from a sprite sheet.
+- `rotation` in degrees, `flip_x`, `flip_y`, `visible`, and RGBA `color`.
+
+For named frame animations, add a `SpriteAnimator` component. It supports explicit frame rectangles or regular atlas grids. Scripts can control the active animation:
+
+```python
+def start(self):
+    Sprite.play("idle")
+
+def update(self, dt):
+    if Input.is_key_down("RIGHT"):
+        Sprite.play("run")
+        Sprite.flip_x(false)
+    elif Input.is_key_down("LEFT"):
+        Sprite.play("run")
+        Sprite.flip_x(true)
+    else:
+        Sprite.play("idle")
+```
+
+Available functions:
+- `Sprite.play(name)` — select and start an animation; returns false if the name is not configured on this object.
+- `Sprite.stop()` — stop playback on the current frame.
+- `Sprite.set_frame(index)` — select a zero-based frame in the active animation and stop playback.
+- `Sprite.flip_x(bool)`, `Sprite.flip_y(bool)` — mirror the rendered sprite.
+- `Sprite.set_rotation(degrees)` — set sprite rotation.
+- `Sprite.set_visible(bool)` — show or hide the sprite.
+
+An object without `SpriteAnimator` can still render a static texture and use flip, rotation, and visibility controls. Animation data belongs to each object; no special object names are required.
+
+## 2D camera
+
+The scene-level camera uses world-space center coordinates. Its defaults preserve the original view: window center and zoom 1.
+
+```python
+def start(self):
+    Camera.set_position(640, 360)
+    Camera.set_zoom(1.25)
+
+def update(self, dt):
+    if Input.is_key_down("D"):
+        Camera.move(250 * dt, 0)
+```
+
+Camera API:
+- `Camera.x`, `Camera.y`, `Camera.zoom` — readable and assignable camera properties.
+- `Camera.set_position(x, y)` — set the world-space camera center.
+- `Camera.move(dx, dy)` — move the camera by a world-space offset.
+- `Camera.set_zoom(value)` — set zoom; values are clamped to 0.05–20.
+- `Input.mouse_world_x`, `Input.mouse_world_y` — convert mouse position from screen space to world space.
+
+Camera transforms affect rendering and mouse world coordinates. Object transforms and physics remain in world coordinates.
 
 ## Audio
 
