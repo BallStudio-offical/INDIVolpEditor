@@ -1,0 +1,22 @@
+/* The EmptyProject sample demonstrates project-level CSS-like styles. */
+:root {
+    --accent: #55b8ff;
+    --panel: rgba(25, 38, 58, 0.96);
+    --shadow: rgba(0, 0, 0, 0.42);
+}
+
+.demo-card {
+    background-color: var(--panel);
+    border: 3px solid var(--accent);
+    box-shadow-color: var(--shadow);
+    box-shadow-offset-x: 8px;
+    box-shadow-offset-y: 10px;
+    box-shadow-blur: 12px;
+}
+
+#demo-card {
+    width: 220px;
+    height: 170px;
+    rotation: 0deg;
+    z-index: 4;
+}
