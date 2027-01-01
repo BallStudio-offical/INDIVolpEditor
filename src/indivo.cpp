@@ -693,6 +693,10 @@ private:
             return env_.context.entered_id && env_.context.entered_id(arg_string(0));
         if (name == "Physics2D.just_entered_tag")
             return env_.context.entered_tag && env_.context.entered_tag(arg_string(0));
+        if (name == "Physics2D.just_exited" || name == "Physics2D.exited")
+            return env_.context.exited_id && env_.context.exited_id(arg_string(0));
+        if (name == "Physics2D.just_exited_tag")
+            return env_.context.exited_tag && env_.context.exited_tag(arg_string(0));
         if (name == "Physics2D.overlap_count")
             return env_.context.overlap_count ? static_cast<double>(env_.context.overlap_count()) : 0.0;
 
