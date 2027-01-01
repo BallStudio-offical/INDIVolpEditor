@@ -27,6 +27,25 @@ All paths are relative to the project folder. The entry scene and texture paths 
 
 The runtime stores persistent Indivo values in `user_data/save.json`. This folder/file is created automatically when a script calls `Save.flush()` or when pending save changes are written during normal game shutdown. Supported stored values are numbers, booleans, and strings.
 
+## settings.json
+
+The optional project settings file controls the initial window size and keyboard action bindings:
+
+```json
+{
+  "width": 1280,
+  "height": 720,
+  "input_actions": {
+    "move_left": ["A", "LEFT"],
+    "move_right": ["D", "RIGHT"],
+    "jump": ["SPACE", "W"],
+    "pause": "ESCAPE"
+  }
+}
+```
+
+Each action value can be one key name or an array of key names. Supported names include A–Z, SPACE, LEFT, RIGHT, UP, DOWN, SHIFT, CTRL, ENTER and ESCAPE. An action is considered held while any of its bound keys is held. Direct key input remains available alongside action maps.
+
 ## Scene
 
 ```json
