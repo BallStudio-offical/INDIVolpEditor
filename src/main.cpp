@@ -884,7 +884,12 @@ int main(int argc, char** argv) {
 
             // Run the reusable axis-separated 2D rigidbody solver.
             physics_bodies.clear();
-            physics_bodies.reserve(objects.size());
+            std::size_t physics_body_count = objects.size();
+            for (const auto& object : objects) {
+                if (object.has_tilemap_collider)
+                    physics_body_count += object.tilemap_solid_rects.size();
+            }
+            physics_bodies.reserve(physics_body_count);
             for (const auto& object : objects) {
                 indivolp::PhysicsBody2D body;
                 body.id = object.id;
@@ -899,6 +904,24 @@ int main(int argc, char** argv) {
                 body.has_collider = object.has_collider; body.is_trigger = object.is_trigger;
                 body.grounded = object.grounded;
                 physics_bodies.push_back(std::move(body));
+            }
+            for (const auto& object : objects) {
+                if (!object.has_tilemap_collider) continue;
+                const float world_tile_width = static_cast<float>(object.tile_width) * object.tile_scale;
+                const float world_tile_height = static_cast<float>(object.tile_height) * object.tile_scale;
+                for (std::size_t index = 0; index < object.tilemap_solid_rects.size(); ++index) {
+                    const auto& solid = object.tilemap_solid_rects[index];
+                    indivolp::PhysicsBody2D body;
+                    body.id = object.id + "#tile_solid_" + std::to_string(index);
+                    body.x = object.rect.x + static_cast<float>(solid.x) * world_tile_width;
+                    body.y = object.rect.y + static_cast<float>(solid.y) * world_tile_height;
+                    body.width = static_cast<float>(solid.width) * world_tile_width;
+                    body.height = static_cast<float>(solid.height) * world_tile_height;
+                    body.layer = object.tilemap_collision_layer;
+                    body.mask = object.tilemap_collision_mask;
+                    body.has_collider = true;
+                    physics_bodies.push_back(std::move(body));
+                }
             }
             indivolp::step_physics_2d(physics_bodies, gravity, dt);
             for (std::size_t i = 0; i < objects.size(); ++i) {
