@@ -351,6 +351,62 @@ File playback currently supports WAV through SDL_LoadWAV. MP3, OGG, streamed mus
 
 Audio is optional at startup. If no playback device exists, the rest of the game can still run silently; attempting to play sound reports an audio-device error.
 
+## Text and button UI
+
+A text object uses the `TextRenderer` component with a font file stored inside the project:
+
+```json
+"TextRenderer": {
+  "font": "assets/fonts/Roboto-Regular.ttf",
+  "font_size": 24,
+  "text": "Press the button",
+  "color": [255, 255, 255, 255],
+  "wrap_width": 0
+}
+```
+
+The font is loaded from a project-relative path and shared through the runtime font cache. Text is UTF-8, anchored at the object's Transform position, and rendered through the 2D camera. `wrap_width: 0` wraps only on newline characters; a positive value sets a maximum line width in pixels.
+
+A clickable object uses `Button2D`. Its Transform rectangle is the hit area:
+
+```json
+"Button2D": {
+  "enabled": true,
+  "normal_color": [55, 75, 110, 255],
+  "hover_color": [75, 105, 155, 255],
+  "pressed_color": [35, 50, 80, 255],
+  "disabled_color": [70, 70, 75, 160]
+}
+```
+
+Combine `Button2D` and `TextRenderer` on the same object to make a labeled button. When buttons overlap, the one with the highest `sorting_order` is the input target; for equal values, the later object in scene order is on top.
+
+Button API:
+- `UI.is_hovered()` — pointer currently inside this enabled button.
+- `UI.is_pressed()` — this button owns the pointer press and the left mouse button is held.
+- `UI.just_clicked()` — left mouse button was pressed while this button was the topmost hit target.
+- `UI.just_released()` — the press that belonged to this button was released; this still fires if the pointer moved outside before release.
+- `UI.set_enabled(bool)` — enable or disable this button.
+
+Text API (requires `TextRenderer` on the calling object):
+- `UI.set_text(text)` — change the displayed text.
+- `UI.set_text_color(r, g, b[, a])` — change text color; channels are 0–255.
+- `UI.set_wrap_width(width)` — change wrap width; 0 disables automatic wrapping.
+
+Example button script:
+
+```python
+def start(self):
+    self.label = "Start game"
+
+def update(self, dt):
+    if UI.just_clicked():
+        UI.set_text("Loading...")
+        Scene.change_scene("scenes/level1.scene.json")
+```
+
+The current UI foundation provides text and rectangular pointer buttons. It does not yet include a full canvas/layout system, anchors, automatic resolution scaling, keyboard/gamepad focus navigation, sliders, text input fields, or a visual UI editor.
+
 ## Persistent save data
 
 The runtime stores persistent data inside the project at `user_data/save.json`. The directory and file are created when data is flushed. Values are shared by scripts and survive a normal game restart. Supported values are numbers, booleans, and strings.
