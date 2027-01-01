@@ -4,6 +4,7 @@
 #include "audio.hpp"
 #include "physics2d.hpp"
 #include "particles2d.hpp"
+#include "save_data.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -385,9 +386,14 @@ int main(int argc, char** argv) {
     std::vector<GameObject> objects;
     AudioEngine audio;
     TextureCache texture_cache;
+    std::unique_ptr<SaveData> save_data;
 
     try {
         const auto project = indivolp::load_project(argv[1]);
+        const auto save_path = safe_project_path(project.root, "user_data/save.json", "Save data");
+        save_data = std::make_unique<SaveData>(save_path);
+        save_data->load();
+
         std::ifstream scene_file(project.root / project.entry_scene);
         if (!scene_file) throw std::runtime_error("Cannot open entry scene");
         json scene;
@@ -624,6 +630,15 @@ int main(int argc, char** argv) {
                 context.delta_time = dt;
                 context.elapsed_time = elapsed_time;
                 context.fields = &object.fields;
+                context.save_get = [&](const std::string& key, const IndivoValue& fallback) {
+                    return save_data->get(key, fallback);
+                };
+                context.save_set = [&](const std::string& key, const IndivoValue& value) {
+                    save_data->set(key, value);
+                };
+                context.save_has = [&](const std::string& key) { return save_data->has(key); };
+                context.save_delete = [&](const std::string& key) { return save_data->erase(key); };
+                context.save_flush = [&]() { save_data->flush(); };
 
                 context.overlaps_id = [&](const std::string& id) {
                     return std::find(object.overlaps.begin(), object.overlaps.end(), id) != object.overlaps.end();
@@ -851,6 +866,7 @@ int main(int argc, char** argv) {
             previous_mouse_down = mouse_down;
         }
 
+        if (save_data) save_data->flush();
         destroy_all_objects();
         texture_cache.clear();
         audio.shutdown();
@@ -860,6 +876,12 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Runtime error: " << error.what() << "\n";
+        if (save_data && save_data->dirty()) {
+            try { save_data->flush(); }
+            catch (const std::exception& save_error) {
+                std::cerr << "Save warning: " << save_error.what() << "\n";
+            }
+        }
         objects.clear();
         texture_cache.clear();
         audio.shutdown();
