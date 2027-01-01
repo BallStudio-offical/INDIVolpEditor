@@ -52,6 +52,12 @@ struct IndivoContext {
     float mouse_wheel_y = 0.0f;
     std::function<int()> overlap_count;
     std::function<bool(const std::string&)> object_exists;
+    std::function<std::string(const std::string&)> find_by_tag;
+    std::function<std::string(const std::string&)> find_by_name;
+    std::function<std::string(const std::string&)> get_object_name;
+    std::function<std::string(const std::string&)> get_object_tag;
+    std::function<int(const std::string&)> count_tag;
+    std::function<int(const std::string&)> destroy_tag;
     std::function<std::string(const std::string&, float, float)> spawn;
     std::function<bool(const std::string&)> destroy;
     std::function<void(const std::string&)> change_scene;
