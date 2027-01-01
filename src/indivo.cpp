@@ -509,6 +509,8 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "self.height" || name == "self.size.y") return c.height ? *c.height : 0.0;
     if (name == "self.velocity_x" || name == "self.velocity.x" || name == "self.linear_velocity.x") return c.velocity_x ? *c.velocity_x : 0.0;
     if (name == "self.velocity_y" || name == "self.velocity.y" || name == "self.linear_velocity.y") return c.velocity_y ? *c.velocity_y : 0.0;
+    if (name == "self.mass") return c.mass ? static_cast<double>(*c.mass) : 1.0;
+    if (name == "self.has_rigidbody") return c.has_rigidbody ? *c.has_rigidbody : false;
     if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
         return c.grounded ? *c.grounded : false;
     const auto found = env.locals.find(name);
@@ -772,6 +774,25 @@ private:
         }
         if (name == "Random.boolean" || name == "random.boolean")
             return env_.context.random_range ? env_.context.random_range(0.0, 1.0) >= 0.5 : false;
+
+        if (name == "Rigidbody2D.add_force" || name == "Physics2D.add_force") {
+            if (args.size() != 2) throw std::runtime_error(name + "(x, y) expects 2 arguments");
+            if (!env_.context.body_add_force) throw std::runtime_error("Rigidbody2D.add_force requires a Rigidbody2D component");
+            env_.context.body_add_force(static_cast<float>(arg_number(0)), static_cast<float>(arg_number(1)));
+            return true;
+        }
+        if (name == "Rigidbody2D.apply_impulse" || name == "Physics2D.apply_impulse") {
+            if (args.size() != 2) throw std::runtime_error(name + "(x, y) expects 2 arguments");
+            if (!env_.context.body_apply_impulse) throw std::runtime_error("Rigidbody2D.apply_impulse requires a Rigidbody2D component");
+            env_.context.body_apply_impulse(static_cast<float>(arg_number(0)), static_cast<float>(arg_number(1)));
+            return true;
+        }
+        if (name == "Rigidbody2D.set_velocity" || name == "Physics2D.set_velocity") {
+            if (args.size() != 2) throw std::runtime_error(name + "(x, y) expects 2 arguments");
+            if (!env_.context.body_set_velocity) throw std::runtime_error("Rigidbody2D.set_velocity requires a Rigidbody2D component");
+            env_.context.body_set_velocity(static_cast<float>(arg_number(0)), static_cast<float>(arg_number(1)));
+            return true;
+        }
 
         if (name == "Physics2D.overlaps" || name == "Physics2D.is_overlapping")
             return env_.context.overlaps_id && env_.context.overlaps_id(arg_string(0));
