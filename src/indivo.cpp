@@ -702,11 +702,58 @@ private:
         if (name == "Math.sqrt" || name == "math.sqrt") return std::sqrt(std::max(0.0, arg_number(0)));
         if (name == "Math.sin" || name == "math.sin") return std::sin(arg_number(0));
         if (name == "Math.cos" || name == "math.cos") return std::cos(arg_number(0));
+        if (name == "Math.tan" || name == "math.tan") return std::tan(arg_number(0));
+        if (name == "Math.atan" || name == "math.atan") return std::atan(arg_number(0));
+        if (name == "Math.atan2" || name == "math.atan2") return std::atan2(arg_number(0), arg_number(1));
+        if (name == "Math.pow" || name == "math.pow") return std::pow(arg_number(0), arg_number(1));
+        if (name == "Math.exp" || name == "math.exp") return std::exp(arg_number(0));
+        if (name == "Math.log" || name == "math.log") {
+            const double value = arg_number(0);
+            if (value <= 0.0) throw std::runtime_error("Math.log expects a positive value");
+            return std::log(value);
+        }
+        if (name == "Math.sign" || name == "math.sign") {
+            const double value = arg_number(0);
+            return value > 0.0 ? 1.0 : value < 0.0 ? -1.0 : 0.0;
+        }
+        if (name == "Math.distance" || name == "math.distance") {
+            const double dx = arg_number(2) - arg_number(0);
+            const double dy = arg_number(3) - arg_number(1);
+            return std::hypot(dx, dy);
+        }
+        if (name == "Math.move_towards" || name == "math.move_towards") {
+            const double current = arg_number(0);
+            const double target = arg_number(1);
+            const double max_delta = std::max(0.0, arg_number(2));
+            const double difference = target - current;
+            return std::abs(difference) <= max_delta
+                ? target : current + std::copysign(max_delta, difference);
+        }
+        if (name == "Math.smoothstep" || name == "math.smoothstep") {
+            const double edge0 = arg_number(0), edge1 = arg_number(1), value = arg_number(2);
+            if (edge0 == edge1) return value < edge0 ? 0.0 : 1.0;
+            const double t = std::clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
+            return t * t * (3.0 - 2.0 * t);
+        }
+        if (name == "Math.deg_to_rad" || name == "math.deg_to_rad")
+            return arg_number(0) * (3.14159265358979323846 / 180.0);
+        if (name == "Math.rad_to_deg" || name == "math.rad_to_deg")
+            return arg_number(0) * (180.0 / 3.14159265358979323846);
         if (name == "Math.pi" || name == "math.pi") return 3.14159265358979323846;
         if (name == "Random.range" || name == "random.range" || name == "Random.number") {
             if (env_.context.random_range) return env_.context.random_range(arg_number(0), arg_number(1));
             return arg_number(0);
         }
+        if (name == "Random.integer" || name == "random.integer") {
+            const double minimum = std::ceil(std::min(arg_number(0), arg_number(1)));
+            const double maximum = std::floor(std::max(arg_number(0), arg_number(1)));
+            if (minimum > maximum) return minimum;
+            const double sample = env_.context.random_range
+                ? env_.context.random_range(minimum, maximum + 1.0) : minimum;
+            return std::clamp(std::floor(sample), minimum, maximum);
+        }
+        if (name == "Random.boolean" || name == "random.boolean")
+            return env_.context.random_range ? env_.context.random_range(0.0, 1.0) >= 0.5 : false;
 
         if (name == "Physics2D.overlaps" || name == "Physics2D.is_overlapping")
             return env_.context.overlaps_id && env_.context.overlaps_id(arg_string(0));
