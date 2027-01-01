@@ -3,6 +3,7 @@
 #include "indivo_style.hpp"
 #include "audio.hpp"
 #include "physics2d.hpp"
+#include "particles2d.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -68,6 +69,8 @@ struct GameObject {
     float gravity_scale = 1.0f;
     float restitution = 0.0f;
     float friction = 0.0f;
+    bool has_particle_emitter = false;
+    indivolp::ParticleEmitter2D particle_emitter;
 
     std::unordered_map<std::string, IndivoValue> fields;
     std::unordered_map<std::string, double> timer_deadlines;
@@ -297,6 +300,26 @@ static GameObject load_object(const json& source,
         object.collision_mask = component.value("mask", 0xFFFFFFFFu);
     }
 
+    if (components.contains("ParticleEmitter")) {
+        const auto& component = components["ParticleEmitter"];
+        object.has_particle_emitter = true;
+        auto& emitter = object.particle_emitter;
+        emitter.emitting = component.value("emitting", true);
+        emitter.emission_rate = std::clamp(component.value("rate", 10.0f), 0.0f, 10000.0f);
+        emitter.lifetime = std::clamp(component.value("lifetime", 1.0f), 0.01f, 120.0f);
+        emitter.speed_min = std::max(0.0f, component.value("speed_min", 30.0f));
+        emitter.speed_max = std::max(0.0f, component.value("speed_max", 80.0f));
+        emitter.angle_degrees = component.value("angle", -90.0f);
+        emitter.spread_degrees = std::clamp(component.value("spread", 360.0f), 0.0f, 360.0f);
+        emitter.gravity_scale = component.value("gravity_scale", 0.0f);
+        emitter.particle_size = std::clamp(component.value("size", 4.0f), 0.1f, 512.0f);
+        const int max_particles = component.value("max_particles", 256);
+        emitter.max_particles = static_cast<std::size_t>(std::clamp(max_particles, 1, 8192));
+        const auto color = read_color(component.value("color", json::array({255, 255, 255, 255})),
+                                      SDL_Color{255, 255, 255, 255});
+        emitter.color = {color.r, color.g, color.b, color.a};
+    }
+
     if (components.contains("IndivoScript")) {
         const auto& component = components["IndivoScript"];
         if (!component.contains("source") || !component["source"].is_string())
@@ -402,6 +425,7 @@ int main(int argc, char** argv) {
         if (!window) throw std::runtime_error(SDL_GetError());
         renderer = SDL_CreateRenderer(window, nullptr);
         if (!renderer) throw std::runtime_error(SDL_GetError());
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
         SDL_SetRenderVSync(renderer, 1);
 
         // WAV audio is optional: projects without an audio device can still run silently.
@@ -573,6 +597,24 @@ int main(int argc, char** argv) {
                 context.sprite_flip_y = [&](bool value) { object.flip_y = value; };
                 context.sprite_set_rotation = [&](float value) { object.rotation_degrees = value; };
                 context.sprite_set_visible = [&](bool value) { object.visible = value; };
+                if (object.has_particle_emitter) {
+                    context.particles_burst = [&](int count) {
+                        indivolp::burst_particles(object.particle_emitter,
+                            object.rect.x + object.rect.w * 0.5f,
+                            object.rect.y + object.rect.h * 0.5f,
+                            count, random_engine);
+                    };
+                    context.particles_set_emitting = [&](bool value) {
+                        object.particle_emitter.emitting = value;
+                    };
+                    context.particles_set_rate = [&](float value) {
+                        object.particle_emitter.emission_rate = std::clamp(value, 0.0f, 10000.0f);
+                    };
+                    context.particles_clear = [&]() {
+                        object.particle_emitter.particles.clear();
+                        object.particle_emitter.emission_accumulator = 0.0f;
+                    };
+                }
                 context.object_id = object.id;
                 context.object_name = object.name;
                 context.object_tag = object.tag;
@@ -716,6 +758,12 @@ int main(int argc, char** argv) {
             gravity = scene.value("gravity", 900.0f);
 
             for (auto& object : objects) {
+                if (object.has_particle_emitter) {
+                    indivolp::update_particles(object.particle_emitter,
+                        object.rect.x + object.rect.w * 0.5f,
+                        object.rect.y + object.rect.h * 0.5f,
+                        gravity, dt, random_engine);
+                }
                 if (!object.animation_playing) continue;
                 auto* animation = find_animation(object, object.active_animation);
                 if (!animation || animation->frames.empty()) {
@@ -772,6 +820,24 @@ int main(int argc, char** argv) {
                 } else {
                     SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
                     SDL_RenderFillRect(renderer, &screen_rect);
+                }
+
+                if (object.has_particle_emitter) {
+                    for (const auto& particle : object.particle_emitter.particles) {
+                        const float life_fraction = std::clamp(
+                            1.0f - particle.age / std::max(0.01f, particle.lifetime), 0.0f, 1.0f);
+                        const auto alpha = static_cast<Uint8>(
+                            static_cast<float>(particle.color.a) * life_fraction);
+                        const float size = particle.size * camera_zoom;
+                        SDL_FRect particle_rect{
+                            (particle.x - camera_x) * camera_zoom + viewport_width * 0.5f - size * 0.5f,
+                            (particle.y - camera_y) * camera_zoom + viewport_height * 0.5f - size * 0.5f,
+                            size, size
+                        };
+                        SDL_SetRenderDrawColor(renderer, particle.color.r, particle.color.g,
+                                               particle.color.b, alpha);
+                        SDL_RenderFillRect(renderer, &particle_rect);
+                    }
                 }
             }
             SDL_RenderPresent(renderer);
