@@ -887,6 +887,29 @@ private:
             env_.context.save_flush();
             return true;
         }
+        if (name == "UI.set_text") {
+            if (args.size() != 1) throw std::runtime_error("UI.set_text(text) expects 1 argument");
+            if (!env_.context.text_set) throw std::runtime_error("UI.set_text requires a TextRenderer component");
+            env_.context.text_set(arg_string(0));
+            return true;
+        }
+        if (name == "UI.set_text_color") {
+            if (args.size() < 3 || args.size() > 4)
+                throw std::runtime_error("UI.set_text_color(r, g, b[, a]) expects 3 or 4 arguments");
+            if (!env_.context.text_set_color) throw std::runtime_error("UI.set_text_color requires a TextRenderer component");
+            const float alpha = args.size() == 4 ? static_cast<float>(arg_number(3)) : 255.0f;
+            env_.context.text_set_color(
+                static_cast<float>(arg_number(0)),
+                static_cast<float>(arg_number(1)),
+                static_cast<float>(arg_number(2)), alpha);
+            return true;
+        }
+        if (name == "UI.set_wrap_width") {
+            if (args.size() != 1) throw std::runtime_error("UI.set_wrap_width(width) expects 1 argument");
+            if (!env_.context.text_set_wrap_width) throw std::runtime_error("UI.set_wrap_width requires a TextRenderer component");
+            env_.context.text_set_wrap_width(static_cast<int>(std::clamp(arg_number(0), 0.0, 8192.0)));
+            return true;
+        }
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
