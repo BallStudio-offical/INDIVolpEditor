@@ -30,6 +30,19 @@ FetchContent_Declare(SDL3_image
 )
 FetchContent_MakeAvailable(SDL3_image)
 
+set(SDLTTF_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLTTF_HARFBUZZ OFF CACHE BOOL "" FORCE)
+set(SDLTTF_PLUTOSVG OFF CACHE BOOL "" FORCE)
+set(SDLTTF_SAMPLES OFF CACHE BOOL "" FORCE)
+set(SDLTTF_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(SDL3_ttf
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
+    GIT_TAG release-3.2.2
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES external/freetype
+)
+FetchContent_MakeAvailable(SDL3_ttf)
+
 FetchContent_Declare(json
     URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
 )
@@ -46,7 +59,7 @@ add_executable(indivolp-runtime
     src/save_data.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
-target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image nlohmann_json::nlohmann_json)
+target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json)
 
 include(CTest)
 if(BUILD_TESTING)
