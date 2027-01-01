@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <random>
 #include <set>
@@ -661,6 +662,7 @@ int main(int argc, char** argv) {
         std::array<bool, SDL_SCANCODE_COUNT> previous_keys{};
         bool previous_mouse_down = false;
         std::array<bool, 5> previous_mouse_buttons{};
+        std::string ui_capture_id;
         bool running = true;
         double elapsed_time = 0.0;
         Uint64 previous_tick = SDL_GetTicks();
@@ -707,6 +709,32 @@ int main(int argc, char** argv) {
                 (mouse_x - static_cast<float>(viewport_width) * 0.5f) / camera_zoom + camera_x;
             const float mouse_world_y =
                 (mouse_y - static_cast<float>(viewport_height) * 0.5f) / camera_zoom + camera_y;
+
+            // Choose the topmost enabled world-space button under the pointer.
+            std::string hovered_button_id;
+            int hovered_button_order = std::numeric_limits<int>::min();
+            for (const auto& object : objects) {
+                if (!object.has_button || !object.button_enabled || !object.visible) continue;
+                const bool contains_pointer =
+                    mouse_world_x >= object.rect.x && mouse_world_x <= object.rect.x + object.rect.w &&
+                    mouse_world_y >= object.rect.y && mouse_world_y <= object.rect.y + object.rect.h;
+                if (contains_pointer && object.sorting_order >= hovered_button_order) {
+                    hovered_button_order = object.sorting_order;
+                    hovered_button_id = object.id;
+                }
+            }
+            if (!previous_mouse_down && mouse_down)
+                ui_capture_id = hovered_button_id;
+
+            for (auto& object : objects) {
+                if (!object.has_button) continue;
+                object.button_hovered = object.button_enabled && object.id == hovered_button_id;
+                object.button_pressed = object.button_enabled && object.id == ui_capture_id && mouse_down;
+                object.button_just_clicked = object.button_enabled && object.id == ui_capture_id &&
+                                             !previous_mouse_down && mouse_down;
+                object.button_just_released = object.id == ui_capture_id &&
+                                              previous_mouse_down && !mouse_down;
+            }
 
             // Run the reusable axis-separated 2D rigidbody solver.
             physics_bodies.clear();
@@ -841,6 +869,13 @@ int main(int argc, char** argv) {
                 context.save_delete = [&](const std::string& key) { return save_data->erase(key); };
                 context.save_clear = [&]() { save_data->clear(); };
                 context.save_flush = [&]() { save_data->flush(); };
+                if (object.has_button) {
+                    context.ui_is_hovered = [&]() { return object.button_hovered; };
+                    context.ui_is_pressed = [&]() { return object.button_pressed; };
+                    context.ui_just_clicked = [&]() { return object.button_just_clicked; };
+                    context.ui_just_released = [&]() { return object.button_just_released; };
+                    context.ui_set_enabled = [&](bool enabled) { object.button_enabled = enabled; };
+                }
                 if (object.has_text_renderer) {
                     context.text_set = [&](const std::string& value) {
                         object.text = value;
@@ -980,6 +1015,9 @@ int main(int argc, char** argv) {
                 }
             }
 
+            if (previous_mouse_down && !mouse_down)
+                ui_capture_id.clear();
+
             // Deferred scene mutations avoid invalidating object/script references mid-update.
             // Textures are shared and owned by TextureCache; deleting an object must not free them.
             for (auto& object : objects) {
@@ -1060,9 +1098,16 @@ int main(int argc, char** argv) {
                     object.rect.w * camera_zoom,
                     object.rect.h * camera_zoom
                 };
+                SDL_Color render_color = object.color;
+                if (object.has_button) {
+                    if (!object.button_enabled) render_color = object.button_disabled_color;
+                    else if (object.button_pressed) render_color = object.button_pressed_color;
+                    else if (object.button_hovered) render_color = object.button_hover_color;
+                    else render_color = object.button_normal_color;
+                }
                 if (object.texture) {
-                    SDL_SetTextureColorMod(object.texture, object.color.r, object.color.g, object.color.b);
-                    SDL_SetTextureAlphaMod(object.texture, object.color.a);
+                    SDL_SetTextureColorMod(object.texture, render_color.r, render_color.g, render_color.b);
+                    SDL_SetTextureAlphaMod(object.texture, render_color.a);
                     const SDL_FlipMode flip =
                         static_cast<SDL_FlipMode>((object.flip_x ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE) |
                                                   (object.flip_y ? SDL_FLIP_VERTICAL : SDL_FLIP_NONE));
@@ -1070,7 +1115,7 @@ int main(int argc, char** argv) {
                         object.has_source_rect ? &object.source_rect : nullptr,
                         &screen_rect, object.rotation_degrees, nullptr, flip);
                 } else {
-                    SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
+                    SDL_SetRenderDrawColor(renderer, render_color.r, render_color.g, render_color.b, render_color.a);
                     SDL_RenderFillRect(renderer, &screen_rect);
                 }
 
