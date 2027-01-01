@@ -87,6 +87,17 @@ struct GameObject {
     bool has_text_renderer = false;
     bool text_dirty = true;
 
+    bool has_button = false;
+    bool button_enabled = true;
+    bool button_hovered = false;
+    bool button_pressed = false;
+    bool button_just_clicked = false;
+    bool button_just_released = false;
+    SDL_Color button_normal_color{220, 220, 230, 255};
+    SDL_Color button_hover_color{245, 245, 255, 255};
+    SDL_Color button_pressed_color{180, 190, 210, 255};
+    SDL_Color button_disabled_color{100, 105, 115, 180};
+
     std::unordered_map<std::string, IndivoValue> fields;
     std::unordered_map<std::string, double> timer_deadlines;
     std::unordered_set<std::string> fired_timers;
@@ -431,6 +442,35 @@ static GameObject load_object(const json& source,
         const auto color = read_color(component.value("color", json::array({255, 255, 255, 255})),
                                       SDL_Color{255, 255, 255, 255});
         emitter.color = {color.r, color.g, color.b, color.a};
+    }
+
+    if (components.contains("Button2D")) {
+        const auto& component = components["Button2D"];
+        object.has_button = true;
+        object.button_enabled = component.value("enabled", true);
+        object.button_normal_color = read_color(
+            component.value("normal_color", json::array({object.color.r, object.color.g, object.color.b, object.color.a})),
+            object.color);
+        const SDL_Color automatic_hover{
+            static_cast<Uint8>(std::min(255, static_cast<int>(object.button_normal_color.r) + 24)),
+            static_cast<Uint8>(std::min(255, static_cast<int>(object.button_normal_color.g) + 24)),
+            static_cast<Uint8>(std::min(255, static_cast<int>(object.button_normal_color.b) + 24)),
+            object.button_normal_color.a
+        };
+        const SDL_Color automatic_pressed{
+            static_cast<Uint8>(static_cast<float>(object.button_normal_color.r) * 0.78f),
+            static_cast<Uint8>(static_cast<float>(object.button_normal_color.g) * 0.78f),
+            static_cast<Uint8>(static_cast<float>(object.button_normal_color.b) * 0.78f),
+            object.button_normal_color.a
+        };
+        object.button_hover_color = read_color(component.value("hover_color",
+            json::array({automatic_hover.r, automatic_hover.g, automatic_hover.b, automatic_hover.a})),
+            automatic_hover);
+        object.button_pressed_color = read_color(component.value("pressed_color",
+            json::array({automatic_pressed.r, automatic_pressed.g, automatic_pressed.b, automatic_pressed.a})),
+            automatic_pressed);
+        object.button_disabled_color = read_color(component.value("disabled_color",
+            json::array({100, 105, 115, 180})), SDL_Color{100, 105, 115, 180});
     }
 
     if (components.contains("TextRenderer")) {
