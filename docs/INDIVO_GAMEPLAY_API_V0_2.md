@@ -54,9 +54,12 @@ Keyboard:
 - `Input.axis("LEFT", "RIGHT")` — returns -1, 0, or 1.
 
 Mouse:
-- `Input.mouse_down()`
-- `Input.just_mouse_pressed()`, `Input.just_mouse_released()`
+- `Input.mouse_down()` — left mouse button held (backward-compatible).
+- `Input.just_mouse_pressed()`, `Input.just_mouse_released()` — left mouse press/release edges (backward-compatible).
+- `Input.mouse_button_down("RIGHT")` — check a named button: `LEFT`, `RIGHT`, `MIDDLE`, `X1`, or `X2`. `LMB`, `RMB`, `MMB`, `BACK`, and `FORWARD` are accepted aliases.
+- `Input.just_mouse_button_pressed(button)`, `Input.just_mouse_button_released(button)` — detect the press/release edge for any supported mouse button.
 - `Input.mouse_x`, `Input.mouse_y` — screen-space mouse position.
+- `Input.mouse_wheel_x`, `Input.mouse_wheel_y` — wheel movement accumulated during the current frame.
 - `Input.mouse_world_x`, `Input.mouse_world_y` — mouse position converted into world coordinates using the active 2D camera.
 
 Key names supported by the current input mapper include A–Z, SPACE, LEFT, RIGHT, UP, DOWN, SHIFT, CTRL, ENTER and ESCAPE.
