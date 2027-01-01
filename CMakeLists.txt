@@ -96,6 +96,7 @@ if(BUILD_TESTING)
 
     add_executable(indivolp-tilemap-tests
         src/tilemap2d.cpp
+        src/physics2d.cpp
         tests/tilemap2d_tests.cpp
     )
     target_include_directories(indivolp-tilemap-tests PRIVATE src)
