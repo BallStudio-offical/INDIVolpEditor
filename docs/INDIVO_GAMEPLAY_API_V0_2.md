@@ -56,6 +56,24 @@ Keyboard:
 - `Input.just_released("SPACE")` — true only on the release frame.
 - `Input.axis("LEFT", "RIGHT")` — returns -1, 0, or 1.
 
+Configurable actions are declared in the project's `settings.json` under `input_actions`. One action can be bound to one key or multiple keys:
+
+```json
+"input_actions": {
+  "move_left": ["A", "LEFT"],
+  "move_right": ["D", "RIGHT"],
+  "jump": ["SPACE", "W"]
+}
+```
+
+Indivo action functions:
+- `Input.action_down("move_left")` — true while any key bound to the action is held.
+- `Input.action_just_pressed("jump")` — true only on the first frame a bound key is pressed.
+- `Input.action_just_released("jump")` — true only on the frame all currently held action keys have been released from the previous down state.
+- `Input.action_axis("move_left", "move_right")` — returns -1, 0, or 1.
+
+Direct key input and action maps can be used together. Unknown action names return false.
+
 Mouse:
 - `Input.mouse_down()` — left mouse button held (backward-compatible).
 - `Input.just_mouse_pressed()`, `Input.just_mouse_released()` — left mouse press/release edges (backward-compatible).
