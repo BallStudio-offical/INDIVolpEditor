@@ -346,6 +346,32 @@ File playback currently supports WAV through SDL_LoadWAV. MP3, OGG, streamed mus
 
 Audio is optional at startup. If no playback device exists, the rest of the game can still run silently; attempting to play sound reports an audio-device error.
 
+## Persistent save data
+
+The runtime stores persistent data inside the project at `user_data/save.json`. The directory and file are created when data is flushed. Values are shared by scripts and survive a normal game restart. Supported values are numbers, booleans, and strings.
+
+```python
+def start(self):
+    self.coins = Save.get("coins", 0)
+    self.player_name = Save.get("player_name", "Player")
+    self.music_enabled = Save.get("music_enabled", true)
+
+def update(self, dt):
+    if Input.just_pressed("C"):
+        self.coins += 10
+        Save.set("coins", self.coins)
+        Save.flush()
+```
+
+API:
+- `Save.get(key[, fallback])` — read a value; returns the fallback (default 0) when the key is missing.
+- `Save.set(key, value)` — store a number, boolean, or string. Keys must contain 1–256 characters.
+- `Save.has(key)` — check whether a key exists.
+- `Save.delete(key)` — remove a key; returns whether it existed.
+- `Save.flush()` — write pending changes to disk. The runtime also flushes pending changes during normal shutdown.
+
+Do not call `Save.flush()` every frame. Update values when gameplay changes them and flush at checkpoints, menus, or other deliberate save points. Save data is project-local; it is not automatically synchronized across devices or uploaded to a server.
+
 ## Math and random values
 
 - `Math.abs(x)`
