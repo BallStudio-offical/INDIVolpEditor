@@ -61,6 +61,12 @@ bool SaveData::erase(const std::string& key) {
     return removed;
 }
 
+void SaveData::clear() {
+    if (values_.empty()) return;
+    values_.clear();
+    dirty_ = true;
+}
+
 void SaveData::flush() {
     if (!dirty_) return;
 
