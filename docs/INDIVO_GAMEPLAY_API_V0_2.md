@@ -118,6 +118,8 @@ Collision query functions:
 - `Physics2D.first_overlapping_tag("coin")` — id of the first matching overlap, or an empty string.
 - `Physics2D.just_entered("object_id")` — overlap began this frame.
 - `Physics2D.just_entered_tag("coin")` — a matching tagged overlap began this frame.
+- `Physics2D.just_exited("object_id")` — an overlap with this object ended this frame, including when the other object was removed.
+- `Physics2D.just_exited_tag("hazard")` — an overlap with any object carrying this tag ended this frame.
 - `Physics2D.overlap_count()` — number of current overlaps.
 
 These are AABB queries, not a complete collision engine. Dynamic bodies resolve against static colliders on the horizontal and vertical axes, including side walls, floors and ceilings. The solver uses adaptive substeps to reduce tunnelling but does not guarantee continuous collision detection at every speed. Dynamic-to-dynamic solid resolution, polygon and circle shapes, one-way platforms, joints, and a full contact event system are not implemented yet. Collision pairs are filtered mutually: A's mask must include B's layer and B's mask must include A's layer.
