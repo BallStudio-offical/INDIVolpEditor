@@ -342,6 +342,52 @@ The optional scene-level `camera` object defines the world-space center and zoom
 
 If omitted, the camera is centered on the initial window size at zoom 1, preserving the original runtime view. Zoom is clamped to 0.05–20.0. All world objects are rendered through this camera; physics positions remain in world coordinates.
 
+
+
+## 3D-сцены
+
+3D-объекты описываются в том же массиве `objects`, что и 2D. Основные компоненты:
+
+- `Transform3D`: `position`, `rotation` (градусы Эйлера), `scale`.
+- `MeshRenderer3D`: меш `cube`, `plane`, `sphere`, `custom` или `obj`; материал, текстура и UV описаны в [руководстве 3D](3D_RENDERING_RU.md).
+- `BoxCollider3D` и `SphereCollider3D`: формы коллизий. Объект без коллайдера не участвует в 3D-физике.
+- `Rigidbody3D`: динамическое/статическое/кинематическое тело, масса, начальная скорость, гравитация, упругость и трение.
+
+Пример динамической сферы:
+
+```json
+{
+  "gravity3d": [0, -9.81, 0],
+  "camera3d": {
+    "position": [4, 3, -7],
+    "target": [0, 0, 0],
+    "controls": { "enabled": true }
+  },
+  "objects": [
+    {
+      "id": "ball",
+      "name": "Ball",
+      "components": {
+        "Transform3D": { "position": [0, 3, 0] },
+        "MeshRenderer3D": { "mesh": "sphere", "color": [255, 160, 80, 255] },
+        "SphereCollider3D": { "radius": 0.5 },
+        "Rigidbody3D": {
+          "body_type": "dynamic",
+          "mass": 1,
+          "gravity_scale": 1,
+          "restitution": 0.2,
+          "friction": 0.45
+        }
+      }
+    }
+  ]
+}
+```
+
+Для свободного управления камерой доступны **W/S** (вперёд/назад), **A/D** (влево/вправо), **Space/Ctrl** (вверх/вниз), **Shift** (ускорение) и стрелки (поворот). Управление включается через `camera3d.controls.enabled`.
+
+Сцена также может содержать `ambient_light`, массив `lights` (направленные и точечные источники света), а также `backface_culling`. Полное описание 3D-полей, OBJ, UV-текстур и ограничений смотри в [документации 3D](3D_RENDERING_RU.md).
+
 ## Current limitations
 
-This is an early 2D runtime foundation, not the finished editor or full engine. Implemented rendering includes project-relative textures, atlas source regions, frame-based 2D sprite animations, draw sorting, rotation, flipping, alpha tinting, and a movable/zoomable 2D camera. The 2D physics module integrates dynamic bodies, resolves axis-aligned side, floor, and ceiling contacts against static colliders, supports trigger-only overlaps, mutual collision layer/mask filtering, restitution, friction, adaptive substeps to reduce tunnelling, and merged static tilemap collision rectangles. Repeated project-relative image paths share a cached SDL texture for the lifetime of the runtime. Particle emitters support continuous emission, scripted bursts, gravity, lifetime fade, and per-emitter particle caps. Dynamic-to-dynamic AABB contacts use mass-weighted positional correction and restitution/friction impulses. They are resolved after body integration and do not have a continuous-collision guarantee. Polygon/circle shapes, one-way platforms, joints, and a full contact callback lifecycle are not implemented. Indivo scripts are executed by the runtime. Remaining major gaps include advanced UI layout/anchors/canvas scaling and keyboard navigation, advanced audio/music, 3D physics, textured and physically based 3D materials, advanced lighting/shaders, scene editing, and the visual editor.
+This is an early 2D runtime foundation, not the finished editor or full engine. Implemented rendering includes project-relative textures, atlas source regions, frame-based 2D sprite animations, draw sorting, rotation, flipping, alpha tinting, and a movable/zoomable 2D camera. The 2D physics module integrates dynamic bodies, resolves axis-aligned side, floor, and ceiling contacts against static colliders, supports trigger-only overlaps, mutual collision layer/mask filtering, restitution, friction, adaptive substeps to reduce tunnelling, and merged static tilemap collision rectangles. Repeated project-relative image paths share a cached SDL texture for the lifetime of the runtime. Particle emitters support continuous emission, scripted bursts, gravity, lifetime fade, and per-emitter particle caps. Dynamic-to-dynamic AABB contacts use mass-weighted positional correction and restitution/friction impulses. They are resolved after body integration and do not have a continuous-collision guarantee. Polygon/circle shapes, one-way platforms, joints, and a full contact callback lifecycle are not implemented. Indivo scripts are executed by the runtime. Remaining major gaps include advanced UI layout/anchors/canvas scaling and keyboard navigation, advanced audio/music, advanced 3D GPU rendering and PBR materials, skeletal animation, complete 3D editor workflows, scene editing, and the visual editor.

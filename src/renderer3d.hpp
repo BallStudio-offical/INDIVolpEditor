@@ -10,7 +10,7 @@
 namespace indivolp::render3d {
 
 struct Vec2 { float x = 0.0f; float y = 0.0f; };
-struct Vec3 { float x = 0.0f; float y = 0.0f; };
+struct Vec3 { float x = 0.0f; float y = 0.0f; float z = 0.0f; };
 
 struct Color {
     std::uint8_t r = 0;
@@ -63,6 +63,8 @@ struct Material {
 };
 
 struct Instance {
+    std::string id;
+    std::string name;
     Mesh mesh;
     Transform transform;
     Material material;
@@ -83,6 +85,7 @@ struct Light {
 
 struct Scene {
     Camera camera;
+    Vec3 gravity{0.0f, -9.81f, 0.0f};
     std::vector<Instance> instances;
     std::vector<Light> lights;
     float ambient_light = 0.18f;

@@ -60,6 +60,7 @@ add_executable(indivolp-runtime
     src/save_data.cpp
     src/tilemap2d.cpp
     src/renderer3d.cpp
+    src/physics3d.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json)
@@ -126,4 +127,11 @@ if(BUILD_TESTING)
     )
     target_include_directories(indivolp-3d-renderer-tests PRIVATE src)
     add_test(NAME indivolp-renderer3d COMMAND indivolp-3d-renderer-tests)
+
+    add_executable(indivolp-3d-physics-tests
+        src/physics3d.cpp
+        tests/physics3d_tests.cpp
+    )
+    target_include_directories(indivolp-3d-physics-tests PRIVATE src)
+    add_test(NAME indivolp-physics3d COMMAND indivolp-3d-physics-tests)
 endif()

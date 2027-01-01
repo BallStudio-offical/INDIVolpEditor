@@ -57,6 +57,16 @@
           ],
           "ambient": 0.4,
           "diffuse": 0.6
+        },
+        "BoxCollider3D": {
+          "size": [
+            1,
+            0.1,
+            1
+          ],
+          "is_trigger": false,
+          "layer": 1,
+          "mask": 4294967295
         }
       }
     },
@@ -89,6 +99,30 @@
             255,
             255
           ]
+        },
+        "BoxCollider3D": {
+          "size": [
+            1,
+            1,
+            1
+          ],
+          "restitution": 0,
+          "friction": 0.7
+        },
+        "Rigidbody3D": {
+          "body_type": "dynamic",
+          "mass": 2,
+          "gravity_scale": 1,
+          "restitution": 0.05,
+          "friction": 0.7,
+          "velocity": [
+            0,
+            0,
+            0
+          ]
+        },
+        "IndivoScript": {
+          "source": "scripts/spin.indivo"
         }
       }
     },
@@ -122,6 +156,24 @@
             145,
             70,
             255
+          ]
+        },
+        "SphereCollider3D": {
+          "radius": 0.5,
+          "is_trigger": false,
+          "layer": 1,
+          "mask": 4294967295
+        },
+        "Rigidbody3D": {
+          "body_type": "dynamic",
+          "mass": 1,
+          "gravity_scale": 1,
+          "restitution": 0.2,
+          "friction": 0.45,
+          "velocity": [
+            0,
+            0,
+            0
           ]
         }
       }
@@ -197,5 +249,10 @@
       "intensity": 1.4,
       "range": 10
     }
+  ],
+  "gravity3d": [
+    0,
+    -9.81,
+    0
   ]
 }

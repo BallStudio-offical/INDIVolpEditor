@@ -112,6 +112,23 @@ struct IndivoContext {
     std::function<bool()> ui_just_clicked;
     std::function<bool()> ui_just_released;
     std::function<void(bool)> ui_set_enabled;
+
+    // 3D transform, camera and rigidbody services. Unavailable on non-3D objects.
+    std::function<void(float, float, float)> transform3d_set_position;
+    std::function<void(float, float, float)> transform3d_move;
+    std::function<void(float, float, float)> transform3d_set_rotation;
+    std::function<void(float, float, float)> transform3d_rotate;
+    std::function<void(float, float, float)> transform3d_set_scale;
+    std::function<void(bool)> mesh3d_set_visible;
+    std::function<void(float, float, float)> body3d_add_force;
+    std::function<void(float, float, float)> body3d_apply_impulse;
+    std::function<void(float, float, float)> body3d_set_velocity;
+    std::function<bool(const std::string&)> physics3d_overlaps;
+    std::function<int()> physics3d_overlap_count;
+    std::function<void(float, float, float)> camera3d_set_position;
+    std::function<void(float, float, float)> camera3d_move;
+    std::function<void(float, float, float)> camera3d_look_at;
+    std::function<void(float)> camera3d_set_fov;
 };
 
 class IndivoScript {

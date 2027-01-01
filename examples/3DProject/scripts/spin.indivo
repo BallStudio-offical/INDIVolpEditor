@@ -1,0 +1,7 @@
+def start(self):
+    self.spin_speed = 45
+
+def update(self, dt):
+    Transform3D.rotate(0, self.spin_speed * dt, 0)
+    if Input.just_pressed("SPACE"):
+        Rigidbody3D.apply_impulse(0, 3, 0)

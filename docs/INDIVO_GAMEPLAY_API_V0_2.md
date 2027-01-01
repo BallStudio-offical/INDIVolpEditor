@@ -432,6 +432,60 @@ Camera API:
 
 Camera transforms affect rendering and mouse world coordinates. Object transforms and physics remain in world coordinates.
 
+
+
+## 3D gameplay API
+
+3D-функции работают на объектах, у которых есть компонент `MeshRenderer3D`. Для доступа к физике объекту дополнительно нужен `BoxCollider3D` или `SphereCollider3D`. Сценарий по-прежнему подключается обычным `IndivoScript`.
+
+### Transform3D
+
+- `Transform3D.set_position(x, y, z)` — установить мировую позицию.
+- `Transform3D.move(dx, dy, dz)` — переместить объект на вектор.
+- `Transform3D.set_rotation(x, y, z)` — установить углы Эйлера в градусах.
+- `Transform3D.rotate(dx, dy, dz)` — добавить углы поворота.
+- `Transform3D.set_scale(x, y, z)` — установить масштаб по осям.
+
+### MeshRenderer3D
+
+- `MeshRenderer3D.set_visible(value)` — показать/скрыть 3D-меш без удаления объекта из сцены.
+
+### Rigidbody3D
+
+Работают только на динамическом теле с 3D-коллайдером:
+- `Rigidbody3D.add_force(x, y, z)` — сила, учитывающая массу и текущий `dt`.
+- `Rigidbody3D.apply_impulse(x, y, z)` — мгновенный импульс, учитывающий массу.
+- `Rigidbody3D.set_velocity(x, y, z)` — установить скорость.
+
+### Physics3D
+
+- `Physics3D.overlaps(object_id)` — проверить пересечение тела скрипта с другим телом по ID или имени.
+- `Physics3D.overlap_count()` — число контактов тела скрипта в текущем кадре.
+
+### Camera3D
+
+- `Camera3D.set_position(x, y, z)` — задать позицию, сохранив направление взгляда.
+- `Camera3D.move(dx, dy, dz)` — сдвинуть позицию и точку взгляда вместе.
+- `Camera3D.look_at(x, y, z)` — указать точку взгляда.
+- `Camera3D.set_fov(degrees)` — угол обзора в диапазоне 10–150 градусов.
+
+Пример скрипта, вращающего 3D-объект и подбрасывающего его по нажатию пробела:
+
+```python
+def start(self):
+    self.spin_speed = 45
+
+def update(self, dt):
+    Transform3D.rotate(0, self.spin_speed * dt, 0)
+    if Input.just_pressed("SPACE"):
+        Rigidbody3D.apply_impulse(0, 3, 0)
+
+    if Physics3D.overlaps("floor"):
+        print("Touching the floor")
+```
+
+Скриптовые API используют обычные мировые координаты. Поворот коробочного коллайдера пока не учитывается физическим решателем: коробки коллидируют как axis-aligned bounding boxes (AABB). Подробности и JSON-компоненты приведены в [документации 3D](3D_RENDERING_RU.md).
+
 ## Audio
 
 The current audio layer uses SDL3's built-in audio streams; no separate mixer dependency is required for the implemented WAV path.

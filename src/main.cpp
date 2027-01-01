@@ -3,6 +3,7 @@
 #include "indivo_style.hpp"
 #include "audio.hpp"
 #include "physics2d.hpp"
+#include "physics3d.hpp"
 #include "particles2d.hpp"
 #include "save_data.hpp"
 #include "tilemap2d.hpp"
@@ -219,10 +220,13 @@ static std::shared_ptr<indivolp::render3d::Texture2D> load_3d_texture_pixels(
 static indivolp::render3d::Scene load_scene_3d(
     const json& scene, const std::filesystem::path& project_root,
     std::unordered_map<std::string, std::shared_ptr<indivolp::render3d::Texture2D>>& texture_cache,
-    Camera3DControls& controls) {
+    Camera3DControls& controls,
+    std::vector<indivolp::physics3d::Body>& physics_bodies) {
     using namespace indivolp::render3d;
     Scene result;
     controls = Camera3DControls{};
+    physics_bodies.clear();
+    result.gravity = read_vec3_array(scene, "gravity3d", {0.0f, -9.81f, 0.0f}, "scene");
 
     if (scene.contains("camera3d")) {
         const auto& camera = scene["camera3d"];
@@ -302,6 +306,8 @@ static indivolp::render3d::Scene load_scene_3d(
             throw std::runtime_error("MeshRenderer3D must be an object on '" + object_name + "'");
 
         Instance instance;
+        instance.id = source.value("id", std::string{});
+        instance.name = object_name;
         const std::string mesh_name = mesh_component.value("mesh", std::string("cube"));
         if (mesh_name == "cube") instance.mesh = make_cube();
         else if (mesh_name == "plane") instance.mesh = make_plane();
@@ -405,6 +411,74 @@ static indivolp::render3d::Scene load_scene_3d(
             instance.material.texture = std::move(material_texture);
         }
         instance.visible = mesh_component.value("visible", true);
+
+        const bool has_box_collider = components.contains("BoxCollider3D");
+        const bool has_sphere_collider = components.contains("SphereCollider3D");
+        if (has_box_collider && has_sphere_collider)
+            throw std::runtime_error("A 3D object cannot have both BoxCollider3D and SphereCollider3D: " + object_name);
+        const bool has_rigidbody = components.contains("Rigidbody3D");
+        if (has_rigidbody && !has_box_collider && !has_sphere_collider)
+            throw std::runtime_error("Rigidbody3D requires BoxCollider3D or SphereCollider3D on '" + object_name + "'");
+
+        const std::size_t instance_index = result.instances.size();
+        if (has_box_collider || has_sphere_collider) {
+            using indivolp::physics3d::Body;
+            using indivolp::physics3d::ColliderShape;
+            const auto& collider = components[has_box_collider ? "BoxCollider3D" : "SphereCollider3D"];
+            if (!collider.is_object())
+                throw std::runtime_error("3D collider component must be a JSON object on '" + object_name + "'");
+            const json empty_body = json::object();
+            const auto& rigidbody = has_rigidbody && components["Rigidbody3D"].is_object()
+                ? components["Rigidbody3D"] : empty_body;
+            if (has_rigidbody && !components["Rigidbody3D"].is_object())
+                throw std::runtime_error("Rigidbody3D must be a JSON object on '" + object_name + "'");
+
+            Body body;
+            body.instance_index = instance_index;
+            const Vec3 local_offset = read_vec3_array(
+                collider, "offset", {}, object_name + ".Collider3D");
+            body.offset = {
+                local_offset.x * instance.transform.scale.x,
+                local_offset.y * instance.transform.scale.y,
+                local_offset.z * instance.transform.scale.z
+            };
+            body.position = {
+                instance.transform.position.x + body.offset.x,
+                instance.transform.position.y + body.offset.y,
+                instance.transform.position.z + body.offset.z
+            };
+            body.shape = has_box_collider ? ColliderShape::Box : ColliderShape::Sphere;
+            if (has_box_collider) {
+                const Vec3 size = read_vec3_array(collider, "size", {1.0f, 1.0f, 1.0f},
+                                                   object_name + ".BoxCollider3D");
+                body.half_extents = {
+                    std::max(0.001f, std::abs(size.x) * 0.5f * std::abs(instance.transform.scale.x)),
+                    std::max(0.001f, std::abs(size.y) * 0.5f * std::abs(instance.transform.scale.y)),
+                    std::max(0.001f, std::abs(size.z) * 0.5f * std::abs(instance.transform.scale.z))
+                };
+            } else {
+                const float radius = std::clamp(collider.value("radius", 0.5f), 0.001f, 100000.0f);
+                const float scale = std::max({
+                    std::abs(instance.transform.scale.x),
+                    std::abs(instance.transform.scale.y),
+                    std::abs(instance.transform.scale.z)
+                });
+                body.radius = std::max(0.001f, radius * scale);
+            }
+            const std::string body_type = rigidbody.value("body_type", std::string("dynamic"));
+            if (body_type != "dynamic" && body_type != "static" && body_type != "kinematic")
+                throw std::runtime_error("Rigidbody3D.body_type must be dynamic, static, or kinematic on '" + object_name + "'");
+            body.dynamic = has_rigidbody && body_type == "dynamic";
+            body.velocity = read_vec3_array(rigidbody, "velocity", {}, object_name + ".Rigidbody3D");
+            body.mass = std::clamp(rigidbody.value("mass", 1.0f), 0.001f, 1000000.0f);
+            body.gravity_scale = std::clamp(rigidbody.value("gravity_scale", 1.0f), -100.0f, 100.0f);
+            body.restitution = std::clamp(rigidbody.value("restitution", 0.0f), 0.0f, 1.0f);
+            body.friction = std::clamp(rigidbody.value("friction", 0.5f), 0.0f, 1.0f);
+            body.trigger = collider.value("is_trigger", false);
+            body.layer = collider.value("layer", 1u);
+            body.mask = collider.value("mask", 0xFFFFFFFFu);
+            physics_bodies.push_back(std::move(body));
+        }
         result.instances.push_back(std::move(instance));
     }
     return result;
@@ -955,6 +1029,7 @@ int main(int argc, char** argv) {
     int scene_3d_texture_height = 0;
     indivolp::render3d::Framebuffer scene_3d_framebuffer;
     indivolp::render3d::Scene scene_3d;
+    std::vector<indivolp::physics3d::Body> scene_3d_physics_bodies;
     Camera3DControls camera_3d_controls;
     std::unordered_map<std::string, std::shared_ptr<indivolp::render3d::Texture2D>> texture_3d_cache;
     std::vector<GameObject> objects;
@@ -1123,7 +1198,8 @@ int main(int argc, char** argv) {
         };
 
         auto load_3d_scene = [&]() {
-            scene_3d = load_scene_3d(scene, project.root, texture_3d_cache, camera_3d_controls);
+            scene_3d = load_scene_3d(scene, project.root, texture_3d_cache,
+                                     camera_3d_controls, scene_3d_physics_bodies);
         };
 
         auto load_scene_by_path = [&](const std::string& relative_path) {
@@ -1187,6 +1263,17 @@ int main(int argc, char** argv) {
             real_elapsed_time += real_dt;
             const float dt = real_dt * time_scale;
             elapsed_time += dt;
+
+            indivolp::physics3d::step(scene_3d_physics_bodies, scene_3d.gravity, dt);
+            for (const auto& body : scene_3d_physics_bodies) {
+                if (!body.dynamic || body.instance_index >= scene_3d.instances.size()) continue;
+                auto& instance = scene_3d.instances[body.instance_index];
+                instance.transform.position = {
+                    body.position.x - body.offset.x,
+                    body.position.y - body.offset.y,
+                    body.position.z - body.offset.z
+                };
+            }
 
             const bool* keys = SDL_GetKeyboardState(nullptr);
             if (camera_3d_controls.enabled && !scene_3d.instances.empty()) {
@@ -1357,6 +1444,37 @@ int main(int argc, char** argv) {
             for (auto& object : objects) {
                 if (!object.script || pending_destroy.contains(object.id)) continue;
 
+                indivolp::render3d::Instance* object3d = nullptr;
+                indivolp::physics3d::Body* body3d = nullptr;
+                std::size_t object3d_index = 0;
+                std::size_t body3d_index = std::numeric_limits<std::size_t>::max();
+                const bool has_mesh3d = std::find(object.style_components.begin(),
+                    object.style_components.end(), "MeshRenderer3D") != object.style_components.end();
+                if (has_mesh3d) {
+                    auto found3d = std::find_if(scene_3d.instances.begin(), scene_3d.instances.end(),
+                        [&](const auto& candidate) {
+                            return !candidate.id.empty() && candidate.id == object.id;
+                        });
+                    if (found3d == scene_3d.instances.end()) {
+                        found3d = std::find_if(scene_3d.instances.begin(), scene_3d.instances.end(),
+                            [&](const auto& candidate) { return candidate.name == object.name; });
+                    }
+                    if (found3d != scene_3d.instances.end()) {
+                        object3d_index = static_cast<std::size_t>(
+                            std::distance(scene_3d.instances.begin(), found3d));
+                        object3d = &*found3d;
+                        const auto found_body = std::find_if(scene_3d_physics_bodies.begin(),
+                            scene_3d_physics_bodies.end(), [&](const auto& body) {
+                                return body.instance_index == object3d_index;
+                            });
+                        if (found_body != scene_3d_physics_bodies.end()) {
+                            body3d_index = static_cast<std::size_t>(
+                                std::distance(scene_3d_physics_bodies.begin(), found_body));
+                            body3d = &*found_body;
+                        }
+                    }
+                }
+
                 IndivoContext context;
                 context.x = &object.rect.x;
                 context.y = &object.rect.y;
@@ -1367,6 +1485,140 @@ int main(int argc, char** argv) {
                 context.mass = &object.mass;
                 context.has_rigidbody = &object.has_rigidbody;
                 context.grounded = &object.grounded;
+                if (object3d) {
+                    auto sync_body3d_position = [&]() {
+                        if (!body3d) return;
+                        body3d->position = {
+                            object3d->transform.position.x + body3d->offset.x,
+                            object3d->transform.position.y + body3d->offset.y,
+                            object3d->transform.position.z + body3d->offset.z
+                        };
+                    };
+                    context.transform3d_set_position = [&](float x, float y, float z) {
+                        object3d->transform.position = {x, y, z};
+                        sync_body3d_position();
+                    };
+                    context.transform3d_move = [&](float x, float y, float z) {
+                        object3d->transform.position.x += x;
+                        object3d->transform.position.y += y;
+                        object3d->transform.position.z += z;
+                        sync_body3d_position();
+                    };
+                    context.transform3d_set_rotation = [&](float x, float y, float z) {
+                        object3d->transform.rotation_degrees = {x, y, z};
+                    };
+                    context.transform3d_rotate = [&](float x, float y, float z) {
+                        object3d->transform.rotation_degrees.x += x;
+                        object3d->transform.rotation_degrees.y += y;
+                        object3d->transform.rotation_degrees.z += z;
+                    };
+                    context.transform3d_set_scale = [&](float x, float y, float z) {
+                        const auto old_scale = object3d->transform.scale;
+                        object3d->transform.scale = {x, y, z};
+                        if (body3d) {
+                            const float rx = std::abs(x) / std::max(0.0001f, std::abs(old_scale.x));
+                            const float ry = std::abs(y) / std::max(0.0001f, std::abs(old_scale.y));
+                            const float rz = std::abs(z) / std::max(0.0001f, std::abs(old_scale.z));
+                            if (body3d->shape == indivolp::physics3d::ColliderShape::Box) {
+                                body3d->half_extents.x *= rx;
+                                body3d->half_extents.y *= ry;
+                                body3d->half_extents.z *= rz;
+                            } else {
+                                body3d->radius *= std::max({rx, ry, rz});
+                            }
+                            sync_body3d_position();
+                        }
+                    };
+                    context.mesh3d_set_visible = [&](bool visible) {
+                        object3d->visible = visible;
+                    };
+                }
+                if (body3d) {
+                    context.physics3d_overlaps = [&](const std::string& id) {
+                        auto other = std::find_if(scene_3d.instances.begin(), scene_3d.instances.end(),
+                            [&](const auto& candidate) {
+                                return (!candidate.id.empty() && candidate.id == id) || candidate.name == id;
+                            });
+                        if (other == scene_3d.instances.end()) return false;
+                        const auto other_index = static_cast<std::size_t>(
+                            std::distance(scene_3d.instances.begin(), other));
+                        const auto other_body = std::find_if(scene_3d_physics_bodies.begin(),
+                            scene_3d_physics_bodies.end(), [&](const auto& candidate) {
+                                return candidate.instance_index == other_index;
+                            });
+                        return other_body != scene_3d_physics_bodies.end() &&
+                               indivolp::physics3d::overlaps(*body3d, *other_body);
+                    };
+                    context.physics3d_overlap_count = [&]() {
+                        if (body3d_index >= scene_3d_physics_bodies.size()) return 0;
+                        const auto contacts = indivolp::physics3d::detect_contacts(scene_3d_physics_bodies);
+                        return static_cast<int>(std::count_if(contacts.begin(), contacts.end(),
+                            [&](const auto& contact) {
+                                return contact.first == body3d_index || contact.second == body3d_index;
+                            }));
+                    };
+                }
+                if (body3d && body3d->dynamic) {
+                    context.body3d_add_force = [&](float x, float y, float z) {
+                        const float inverse_mass = 1.0f / std::max(0.001f, body3d->mass);
+                        body3d->velocity.x += x * dt * inverse_mass;
+                        body3d->velocity.y += y * dt * inverse_mass;
+                        body3d->velocity.z += z * dt * inverse_mass;
+                    };
+                    context.body3d_apply_impulse = [&](float x, float y, float z) {
+                        const float inverse_mass = 1.0f / std::max(0.001f, body3d->mass);
+                        body3d->velocity.x += x * inverse_mass;
+                        body3d->velocity.y += y * inverse_mass;
+                        body3d->velocity.z += z * inverse_mass;
+                    };
+                    context.body3d_set_velocity = [&](float x, float y, float z) {
+                        body3d->velocity = {x, y, z};
+                    };
+                }
+
+                auto refresh_camera3d_angles = [&]() {
+                    const auto direction = indivolp::render3d::Vec3{
+                        scene_3d.camera.target.x - scene_3d.camera.position.x,
+                        scene_3d.camera.target.y - scene_3d.camera.position.y,
+                        scene_3d.camera.target.z - scene_3d.camera.position.z
+                    };
+                    const float distance = std::sqrt(direction.x * direction.x +
+                        direction.y * direction.y + direction.z * direction.z);
+                    if (distance > 1.0e-5f) {
+                        camera_3d_controls.yaw = std::atan2(direction.x, direction.z);
+                        camera_3d_controls.pitch = std::asin(std::clamp(
+                            direction.y / distance, -0.999f, 0.999f));
+                    }
+                };
+                if (!scene_3d.instances.empty()) {
+                    context.camera3d_set_position = [&](float x, float y, float z) {
+                        const float dx = x - scene_3d.camera.position.x;
+                        const float dy = y - scene_3d.camera.position.y;
+                        const float dz = z - scene_3d.camera.position.z;
+                        scene_3d.camera.position = {x, y, z};
+                        scene_3d.camera.target.x += dx;
+                        scene_3d.camera.target.y += dy;
+                        scene_3d.camera.target.z += dz;
+                        refresh_camera3d_angles();
+                    };
+                    context.camera3d_move = [&](float x, float y, float z) {
+                        scene_3d.camera.position.x += x;
+                        scene_3d.camera.position.y += y;
+                        scene_3d.camera.position.z += z;
+                        scene_3d.camera.target.x += x;
+                        scene_3d.camera.target.y += y;
+                        scene_3d.camera.target.z += z;
+                    };
+                    context.camera3d_look_at = [&](float x, float y, float z) {
+                        scene_3d.camera.target = {x, y, z};
+                        refresh_camera3d_angles();
+                    };
+                    context.camera3d_set_fov = [&](float fov) {
+                        scene_3d.camera.fov_degrees = std::clamp(fov, 10.0f, 150.0f);
+                    };
+                }
+
+
                 if (object.has_rigidbody && object.dynamic) {
                     context.body_add_force = [&](float force_x, float force_y) {
                         const float inverse_mass = 1.0f / std::max(0.001f, object.mass);

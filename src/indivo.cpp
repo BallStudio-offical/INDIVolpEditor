@@ -953,6 +953,88 @@ private:
                 *env_.context.camera_zoom = static_cast<float>(std::clamp(arg_number(0), 0.05, 20.0));
             return true;
         }
+        if (name == "Transform3D.set_position" || name == "Transform3D.move" ||
+            name == "Transform3D.set_rotation" || name == "Transform3D.rotate" ||
+            name == "Transform3D.set_scale") {
+            if (args.size() != 3)
+                throw std::runtime_error(name + "(x, y, z) expects 3 arguments");
+            const float x = static_cast<float>(arg_number(0));
+            const float y = static_cast<float>(arg_number(1));
+            const float z = static_cast<float>(arg_number(2));
+            if (name == "Transform3D.set_position" && env_.context.transform3d_set_position)
+                env_.context.transform3d_set_position(x, y, z);
+            else if (name == "Transform3D.move" && env_.context.transform3d_move)
+                env_.context.transform3d_move(x, y, z);
+            else if (name == "Transform3D.set_rotation" && env_.context.transform3d_set_rotation)
+                env_.context.transform3d_set_rotation(x, y, z);
+            else if (name == "Transform3D.rotate" && env_.context.transform3d_rotate)
+                env_.context.transform3d_rotate(x, y, z);
+            else if (name == "Transform3D.set_scale" && env_.context.transform3d_set_scale)
+                env_.context.transform3d_set_scale(x, y, z);
+            else
+                throw std::runtime_error(name + " requires a 3D MeshRenderer3D object");
+            return true;
+        }
+        if (name == "MeshRenderer3D.set_visible") {
+            if (args.size() != 1)
+                throw std::runtime_error("MeshRenderer3D.set_visible(value) expects 1 argument");
+            if (!env_.context.mesh3d_set_visible)
+                throw std::runtime_error("MeshRenderer3D.set_visible requires a 3D mesh object");
+            env_.context.mesh3d_set_visible(as_bool(args[0]));
+            return true;
+        }
+        if (name == "Rigidbody3D.add_force" || name == "Rigidbody3D.apply_impulse" ||
+            name == "Rigidbody3D.set_velocity") {
+            if (args.size() != 3)
+                throw std::runtime_error(name + "(x, y, z) expects 3 arguments");
+            const float x = static_cast<float>(arg_number(0));
+            const float y = static_cast<float>(arg_number(1));
+            const float z = static_cast<float>(arg_number(2));
+            if (name == "Rigidbody3D.add_force" && env_.context.body3d_add_force)
+                env_.context.body3d_add_force(x, y, z);
+            else if (name == "Rigidbody3D.apply_impulse" && env_.context.body3d_apply_impulse)
+                env_.context.body3d_apply_impulse(x, y, z);
+            else if (name == "Rigidbody3D.set_velocity" && env_.context.body3d_set_velocity)
+                env_.context.body3d_set_velocity(x, y, z);
+            else
+                throw std::runtime_error(name + " requires a dynamic Rigidbody3D and collider");
+            return true;
+        }
+        if (name == "Physics3D.overlaps") {
+            if (args.size() != 1) throw std::runtime_error("Physics3D.overlaps(object_id) expects 1 argument");
+            return env_.context.physics3d_overlaps &&
+                   env_.context.physics3d_overlaps(arg_string(0));
+        }
+        if (name == "Physics3D.overlap_count") {
+            if (!args.empty()) throw std::runtime_error("Physics3D.overlap_count() expects no arguments");
+            return env_.context.physics3d_overlap_count
+                ? static_cast<double>(env_.context.physics3d_overlap_count()) : 0.0;
+        }
+        if (name == "Camera3D.set_position" || name == "Camera3D.move" ||
+            name == "Camera3D.look_at") {
+            if (args.size() != 3)
+                throw std::runtime_error(name + "(x, y, z) expects 3 arguments");
+            const float x = static_cast<float>(arg_number(0));
+            const float y = static_cast<float>(arg_number(1));
+            const float z = static_cast<float>(arg_number(2));
+            if (name == "Camera3D.set_position" && env_.context.camera3d_set_position)
+                env_.context.camera3d_set_position(x, y, z);
+            else if (name == "Camera3D.move" && env_.context.camera3d_move)
+                env_.context.camera3d_move(x, y, z);
+            else if (name == "Camera3D.look_at" && env_.context.camera3d_look_at)
+                env_.context.camera3d_look_at(x, y, z);
+            else
+                throw std::runtime_error(name + " requires an active 3D scene");
+            return true;
+        }
+        if (name == "Camera3D.set_fov") {
+            if (args.size() != 1) throw std::runtime_error("Camera3D.set_fov(degrees) expects 1 argument");
+            if (!env_.context.camera3d_set_fov)
+                throw std::runtime_error("Camera3D.set_fov requires an active 3D scene");
+            env_.context.camera3d_set_fov(static_cast<float>(arg_number(0)));
+            return true;
+        }
+
         if (name == "Sprite.play") {
             if (args.size() != 1) throw std::runtime_error("Sprite.play(animation_name) expects 1 argument");
             return env_.context.sprite_play && env_.context.sprite_play(arg_string(0));

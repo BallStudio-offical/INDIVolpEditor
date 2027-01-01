@@ -607,6 +607,84 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+
+static void test_3d_gameplay_api() {
+    const auto path = write_temp_script("indivo_3d_api_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    Transform3D.set_position(1, 2, 3)
+    Transform3D.move(1, 0, -1)
+    Transform3D.set_rotation(0, 90, 0)
+    Transform3D.rotate(0, 15, 0)
+    Transform3D.set_scale(2, 2, 2)
+    MeshRenderer3D.set_visible(false)
+    Rigidbody3D.add_force(10, 0, 0)
+    Rigidbody3D.apply_impulse(1, 2, 3)
+    Rigidbody3D.set_velocity(4, 5, 6)
+    if Physics3D.overlaps("wall"):
+        self.touching = 1
+    else:
+        self.touching = 0
+    self.contacts = Physics3D.overlap_count()
+    Camera3D.set_position(0, 5, -10)
+    Camera3D.move(1, 0, 0)
+    Camera3D.look_at(0, 0, 0)
+    Camera3D.set_fov(60)
+)INDIVO");
+
+    int transform_calls = 0, camera_calls = 0, physics_calls = 0;
+    bool mesh_visible = true;
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.transform3d_set_position = [&](float x,float y,float z) {
+        assert(x==1 && y==2 && z==3); ++transform_calls;
+    };
+    context.transform3d_move = [&](float x,float y,float z) {
+        assert(x==1 && y==0 && z==-1); ++transform_calls;
+    };
+    context.transform3d_set_rotation = [&](float x,float y,float z) {
+        assert(x==0 && y==90 && z==0); ++transform_calls;
+    };
+    context.transform3d_rotate = [&](float x,float y,float z) {
+        assert(x==0 && y==15 && z==0); ++transform_calls;
+    };
+    context.transform3d_set_scale = [&](float x,float y,float z) {
+        assert(x==2 && y==2 && z==2); ++transform_calls;
+    };
+    context.mesh3d_set_visible = [&](bool visible) { mesh_visible=visible; };
+    context.body3d_add_force = [&](float x,float y,float z) {
+        assert(x==10 && y==0 && z==0); ++physics_calls;
+    };
+    context.body3d_apply_impulse = [&](float x,float y,float z) {
+        assert(x==1 && y==2 && z==3); ++physics_calls;
+    };
+    context.body3d_set_velocity = [&](float x,float y,float z) {
+        assert(x==4 && y==5 && z==6); ++physics_calls;
+    };
+    context.physics3d_overlaps = [&](const std::string& id) { return id=="wall"; };
+    context.physics3d_overlap_count = [&]() { return 2; };
+    context.camera3d_set_position = [&](float x,float y,float z) {
+        assert(x==0 && y==5 && z==-10); ++camera_calls;
+    };
+    context.camera3d_move = [&](float x,float y,float z) {
+        assert(x==1 && y==0 && z==0); ++camera_calls;
+    };
+    context.camera3d_look_at = [&](float x,float y,float z) {
+        assert(x==0 && y==0 && z==0); ++camera_calls;
+    };
+    context.camera3d_set_fov = [&](float fov) { assert(fov==60); ++camera_calls; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context,0.016f);
+    assert(transform_calls==5);
+    assert(!mesh_visible);
+    assert(physics_calls==3);
+    assert(camera_calls==4);
+    assert(field_number(fields,"touching")==1.0);
+    assert(field_number(fields,"contacts")==2.0);
+    std::filesystem::remove(path);
+}
+
 int main() {
     test_python_style();
     test_luau_style();
@@ -614,6 +692,7 @@ int main() {
     test_particle_api();
     test_raycast_indivo_api();
     test_rigidbody_force_api();
+    test_3d_gameplay_api();
     test_input_action_map_api();
     test_expanded_math_api();
     test_time_scale_and_pause_api();
