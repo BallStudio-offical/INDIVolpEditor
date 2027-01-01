@@ -511,6 +511,7 @@ int main(int argc, char** argv) {
     std::vector<GameObject> objects;
     AudioEngine audio;
     TextureCache texture_cache;
+    FontCache font_cache;
     std::unique_ptr<SaveData> save_data;
 
     try {
@@ -571,7 +572,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("Scene 'objects' must be an array");
             std::unordered_set<std::string> ids;
             for (const auto& source : scene["objects"]) {
-                auto object = load_object(source, project.root, renderer, texture_cache, next_id);
+                auto object = load_object(source, project.root, renderer, texture_cache, font_cache, next_id);
                 if (object.id.empty() || !ids.insert(object.id).second)
                     throw std::runtime_error("Scene contains an empty or duplicate object id: " + object.id);
                 objects.push_back(std::move(object));
@@ -587,7 +588,8 @@ int main(int argc, char** argv) {
         };
 
         auto destroy_all_objects = [&]() {
-            // TextureCache owns shared textures; scene objects only hold non-owning pointers.
+            // TextureCache and FontCache own shared resources; object text textures are per-instance.
+            for (auto& object : objects) destroy_object_text(object);
             objects.clear();
         };
 
@@ -799,6 +801,25 @@ int main(int argc, char** argv) {
                 context.save_delete = [&](const std::string& key) { return save_data->erase(key); };
                 context.save_clear = [&]() { save_data->clear(); };
                 context.save_flush = [&]() { save_data->flush(); };
+                if (object.has_text_renderer) {
+                    context.text_set = [&](const std::string& value) {
+                        object.text = value;
+                        object.text_dirty = true;
+                    };
+                    context.text_set_color = [&](float red, float green, float blue, float alpha) {
+                        object.text_color = {
+                            static_cast<Uint8>(std::clamp(static_cast<int>(red), 0, 255)),
+                            static_cast<Uint8>(std::clamp(static_cast<int>(green), 0, 255)),
+                            static_cast<Uint8>(std::clamp(static_cast<int>(blue), 0, 255)),
+                            static_cast<Uint8>(std::clamp(static_cast<int>(alpha), 0, 255))
+                        };
+                        object.text_dirty = true;
+                    };
+                    context.text_set_wrap_width = [&](int value) {
+                        object.text_wrap_width = std::clamp(value, 0, 8192);
+                        object.text_dirty = true;
+                    };
+                }
 
                 context.overlaps_id = [&](const std::string& id) {
                     return std::find(object.overlaps.begin(), object.overlaps.end(), id) != object.overlaps.end();
@@ -921,12 +942,15 @@ int main(int argc, char** argv) {
 
             // Deferred scene mutations avoid invalidating object/script references mid-update.
             // Textures are shared and owned by TextureCache; deleting an object must not free them.
+            for (auto& object : objects) {
+                if (pending_destroy.contains(object.id)) destroy_object_text(object);
+            }
             std::erase_if(objects, [&](const GameObject& object) {
                 return pending_destroy.contains(object.id);
             });
 
             for (auto& request : spawn_requests) {
-                auto instance = load_object(request.data, project.root, renderer, texture_cache, next_id);
+                auto instance = load_object(request.data, project.root, renderer, texture_cache, font_cache, next_id);
                 if (std::any_of(objects.begin(), objects.end(), [&](const GameObject& object) {
                     return object.id == instance.id;
                 })) throw std::runtime_error("Spawn generated a duplicate object id: " + instance.id);
@@ -988,6 +1012,7 @@ int main(int argc, char** argv) {
                 });
             for (auto* object_ptr : render_objects) {
                 auto& object = *object_ptr;
+                rebuild_text_texture(object, renderer);
                 if (!object.visible) continue;
                 SDL_FRect screen_rect{
                     (object.rect.x - camera_x) * camera_zoom + viewport_width * 0.5f,
@@ -1007,6 +1032,16 @@ int main(int argc, char** argv) {
                 } else {
                     SDL_SetRenderDrawColor(renderer, object.color.r, object.color.g, object.color.b, object.color.a);
                     SDL_RenderFillRect(renderer, &screen_rect);
+                }
+
+                if (object.text_texture) {
+                    SDL_FRect text_rect{
+                        screen_rect.x,
+                        screen_rect.y,
+                        static_cast<float>(object.text_width) * camera_zoom,
+                        static_cast<float>(object.text_height) * camera_zoom
+                    };
+                    SDL_RenderTexture(renderer, object.text_texture, nullptr, &text_rect);
                 }
 
                 if (object.has_particle_emitter) {
@@ -1039,6 +1074,7 @@ int main(int argc, char** argv) {
         if (save_data) save_data->flush();
         destroy_all_objects();
         texture_cache.clear();
+        font_cache.clear();
         audio.shutdown();
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
@@ -1052,8 +1088,10 @@ int main(int argc, char** argv) {
                 std::cerr << "Save warning: " << save_error.what() << "\n";
             }
         }
+        for (auto& object : objects) destroy_object_text(object);
         objects.clear();
         texture_cache.clear();
+        font_cache.clear();
         audio.shutdown();
         if (renderer) SDL_DestroyRenderer(renderer);
         if (window) SDL_DestroyWindow(window);
