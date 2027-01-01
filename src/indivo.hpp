@@ -78,6 +78,11 @@ struct IndivoContext {
     std::function<void(const std::string&)> text_set;
     std::function<void(float, float, float, float)> text_set_color;
     std::function<void(int)> text_set_wrap_width;
+    std::function<bool()> ui_is_hovered;
+    std::function<bool()> ui_is_pressed;
+    std::function<bool()> ui_just_clicked;
+    std::function<bool()> ui_just_released;
+    std::function<void(bool)> ui_set_enabled;
 };
 
 class IndivoScript {
