@@ -51,6 +51,7 @@ FetchContent_MakeAvailable(json)
 add_executable(indivolp-runtime
     src/main.cpp
     src/project.cpp
+    src/input_actions.cpp
     src/indivo.cpp
     src/indivo_style.cpp
     src/audio.cpp
@@ -101,4 +102,12 @@ if(BUILD_TESTING)
     )
     target_include_directories(indivolp-tilemap-tests PRIVATE src)
     add_test(NAME indivolp-tilemap2d COMMAND indivolp-tilemap-tests)
+
+    add_executable(indivolp-input-action-tests
+        src/input_actions.cpp
+        tests/input_actions_tests.cpp
+    )
+    target_include_directories(indivolp-input-action-tests PRIVATE src)
+    target_link_libraries(indivolp-input-action-tests PRIVATE SDL3::SDL3)
+    add_test(NAME indivolp-input-actions COMMAND indivolp-input-action-tests)
 endif()
