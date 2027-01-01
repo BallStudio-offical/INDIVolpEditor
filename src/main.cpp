@@ -668,7 +668,9 @@ int main(int argc, char** argv) {
         std::array<bool, 5> previous_mouse_buttons{};
         std::string ui_capture_id;
         bool running = true;
+        float time_scale = 1.0f;
         double elapsed_time = 0.0;
+        double real_elapsed_time = 0.0;
         Uint64 previous_tick = SDL_GetTicks();
         std::mt19937 random_engine(std::random_device{}());
         std::vector<indivolp::PhysicsBody2D> physics_bodies;
@@ -690,8 +692,10 @@ int main(int argc, char** argv) {
             if (!running) break;
 
             const Uint64 now = SDL_GetTicks();
-            const float dt = std::min(static_cast<float>(now - previous_tick) / 1000.0f, 0.033f);
+            const float real_dt = std::min(static_cast<float>(now - previous_tick) / 1000.0f, 0.033f);
             previous_tick = now;
+            real_elapsed_time += real_dt;
+            const float dt = real_dt * time_scale;
             elapsed_time += dt;
 
             const bool* keys = SDL_GetKeyboardState(nullptr);
@@ -862,6 +866,9 @@ int main(int argc, char** argv) {
                 context.object_tag = object.tag;
                 context.delta_time = dt;
                 context.elapsed_time = elapsed_time;
+                context.real_delta_time = real_dt;
+                context.real_elapsed_time = real_elapsed_time;
+                context.time_scale = &time_scale;
                 context.fields = &object.fields;
                 context.save_get = [&](const std::string& key, const IndivoValue& fallback) {
                     return save_data->get(key, fallback);
@@ -1153,7 +1160,7 @@ int main(int argc, char** argv) {
             }
             SDL_RenderPresent(renderer);
 
-            audio.update(dt);
+            audio.update(real_dt);
             for (std::size_t i = 0; i < previous_keys.size(); ++i)
                 previous_keys[i] = keys[i];
             previous_mouse_down = mouse_down;
