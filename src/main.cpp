@@ -787,10 +787,11 @@ int main(int argc, char** argv) {
             }
         };
 
-        auto apply_scene_styles = [&]() {
+        auto apply_object_styles = [&](std::vector<GameObject*> style_objects) {
             std::vector<IndivoStyleTarget> targets;
-            targets.reserve(objects.size());
-            for (auto& object : objects) {
+            targets.reserve(style_objects.size());
+            for (auto* object_ptr : style_objects) {
+                auto& object = *object_ptr;
                 IndivoStyleTarget target;
                 target.id = object.id;
                 target.name = object.name;
@@ -829,12 +830,20 @@ int main(int argc, char** argv) {
                 targets.push_back(std::move(target));
             }
             apply_indivo_styles(project.root, scene, std::move(targets));
-            for (auto& object : objects) {
+            for (auto* object_ptr : style_objects) {
+                auto& object = *object_ptr;
                 if (!object.has_text_renderer) continue;
                 object.font = font_cache.load(project.root, object.font_path,
                                               object.font_size, object.name);
                 object.text_dirty = true;
             }
+        };
+
+        auto apply_scene_styles = [&]() {
+            std::vector<GameObject*> style_objects;
+            style_objects.reserve(objects.size());
+            for (auto& object : objects) style_objects.push_back(&object);
+            apply_object_styles(std::move(style_objects));
         };
 
         auto destroy_all_objects = [&]() {
@@ -1352,9 +1361,9 @@ int main(int argc, char** argv) {
                 if (std::any_of(objects.begin(), objects.end(), [&](const GameObject& object) {
                     return object.id == instance.id;
                 })) throw std::runtime_error("Spawn generated a duplicate object id: " + instance.id);
+                apply_object_styles({&instance});
                 objects.push_back(std::move(instance));
             }
-            if (!spawn_requests.empty()) apply_scene_styles();
 
             if (!pending_scene.empty()) {
                 audio.stop_all();
