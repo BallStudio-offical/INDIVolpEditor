@@ -217,8 +217,23 @@ std::string read_identifier(const std::string& text, std::size_t& cursor) {
 ParsedSelector parse_selector(const std::string& raw) {
     const std::string text = trim(raw);
     if (text.empty()) throw std::runtime_error("Empty CSS selector");
-    if (text.find_first_of(" \t\r\n>+~") != std::string::npos)
-        throw std::runtime_error("CSS combinators are not supported; use a compound selector instead: " + text);
+    int bracket_depth = 0;
+    char selector_quote = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char ch = text[i];
+        if (selector_quote) {
+            if (ch == '\\') ++i;
+            else if (ch == selector_quote) selector_quote = 0;
+            continue;
+        }
+        if (ch == '"' || ch == '\'') selector_quote = ch;
+        else if (ch == '[') ++bracket_depth;
+        else if (ch == ']') --bracket_depth;
+        else if (bracket_depth == 0 &&
+                 (std::isspace(static_cast<unsigned char>(ch)) ||
+                  ch == '>' || ch == '+' || ch == '~'))
+            throw std::runtime_error("CSS combinators are not supported; use a compound selector instead: " + text);
+    }
 
     ParsedSelector selector;
     std::size_t cursor = 0;
