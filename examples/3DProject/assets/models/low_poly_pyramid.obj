@@ -1,0 +1,17 @@
+# Minimal UV-mapped low-poly pyramid used by the 3D sample scene
+o LowPolyPyramid
+v -0.75 0.00 -0.75
+v 0.75 0.00 -0.75
+v 0.75 0.00 0.75
+v -0.75 0.00 0.75
+v 0.00 1.65 0.00
+vt 0.0 0.0
+vt 1.0 0.0
+vt 1.0 1.0
+vt 0.0 1.0
+vt 0.5 0.5
+f 1/1 2/2 5/5
+f 2/1 3/2 5/5
+f 3/1 4/2 5/5
+f 4/1 1/2 5/5
+f 4/1 3/2 2/3 1/4
