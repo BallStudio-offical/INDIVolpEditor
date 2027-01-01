@@ -433,6 +433,8 @@ int main(int argc, char** argv) {
         double elapsed_time = 0.0;
         Uint64 previous_tick = SDL_GetTicks();
         std::mt19937 random_engine(std::random_device{}());
+        std::vector<indivolp::PhysicsBody2D> physics_bodies;
+        physics_bodies.reserve(objects.size());
 
         while (running) {
             SDL_Event event;
@@ -462,7 +464,7 @@ int main(int argc, char** argv) {
                 (mouse_y - static_cast<float>(viewport_height) * 0.5f) / camera_zoom + camera_y;
 
             // Run the reusable axis-separated 2D rigidbody solver.
-            std::vector<indivolp::PhysicsBody2D> physics_bodies;
+            physics_bodies.clear();
             physics_bodies.reserve(objects.size());
             for (const auto& object : objects) {
                 indivolp::PhysicsBody2D body;
@@ -496,15 +498,8 @@ int main(int argc, char** argv) {
                 if (!objects[i].has_collider) continue;
                 for (std::size_t j = i + 1; j < objects.size(); ++j) {
                     if (!objects[j].has_collider) continue;
-                    indivolp::PhysicsBody2D a, b;
-                    a.x = objects[i].rect.x; a.y = objects[i].rect.y;
-                    a.width = objects[i].rect.w; a.height = objects[i].rect.h;
-                    a.layer = objects[i].collision_layer; a.mask = objects[i].collision_mask;
-                    b.x = objects[j].rect.x; b.y = objects[j].rect.y;
-                    b.width = objects[j].rect.w; b.height = objects[j].rect.h;
-                    b.layer = objects[j].collision_layer; b.mask = objects[j].collision_mask;
-                    if (!indivolp::collision_filter_allows(a, b) ||
-                        !indivolp::aabb_overlaps(a, b)) continue;
+                    if (!indivolp::collision_filter_allows(physics_bodies[i], physics_bodies[j]) ||
+                        !indivolp::aabb_overlaps(physics_bodies[i], physics_bodies[j])) continue;
                     objects[i].overlaps.push_back(objects[j].id);
                     objects[j].overlaps.push_back(objects[i].id);
                 }
