@@ -75,6 +75,9 @@ struct IndivoContext {
     std::function<bool(const std::string&)> save_delete;
     std::function<void()> save_clear;
     std::function<void()> save_flush;
+    std::function<void(const std::string&)> text_set;
+    std::function<void(float, float, float, float)> text_set_color;
+    std::function<void(int)> text_set_wrap_width;
 };
 
 class IndivoScript {
