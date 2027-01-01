@@ -489,6 +489,8 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "self.tag") return c.object_tag;
     if (name == "Input.mouse_x") return static_cast<double>(c.mouse_x);
     if (name == "Input.mouse_y") return static_cast<double>(c.mouse_y);
+    if (name == "Input.mouse_wheel_x") return static_cast<double>(c.mouse_wheel_x);
+    if (name == "Input.mouse_wheel_y") return static_cast<double>(c.mouse_wheel_y);
     if (name == "Input.mouse_world_x") return static_cast<double>(c.mouse_world_x);
     if (name == "Input.mouse_world_y") return static_cast<double>(c.mouse_world_y);
     if (name == "Camera.x") return c.camera_x ? static_cast<double>(*c.camera_x) : 0.0;
@@ -758,6 +760,20 @@ private:
         if (name == "Input.just_mouse_released")
             return env_.context.mouse_down && env_.context.mouse_previous &&
                    !env_.context.mouse_down[0] && env_.context.mouse_previous[0];
+        if (name == "Input.mouse_button_down") {
+            if (args.size() != 1) throw std::runtime_error("Input.mouse_button_down(button) expects 1 argument");
+            return env_.context.mouse_button_down && env_.context.mouse_button_down(arg_string(0));
+        }
+        if (name == "Input.just_mouse_button_pressed") {
+            if (args.size() != 1) throw std::runtime_error("Input.just_mouse_button_pressed(button) expects 1 argument");
+            return env_.context.mouse_button_just_pressed &&
+                   env_.context.mouse_button_just_pressed(arg_string(0));
+        }
+        if (name == "Input.just_mouse_button_released") {
+            if (args.size() != 1) throw std::runtime_error("Input.just_mouse_button_released(button) expects 1 argument");
+            return env_.context.mouse_button_just_released &&
+                   env_.context.mouse_button_just_released(arg_string(0));
+        }
 
         if (name == "Camera.set_position") {
             if (args.size() != 2) throw std::runtime_error("Camera.set_position(x, y) expects 2 arguments");
