@@ -111,12 +111,12 @@ Use `:root` for project-wide custom properties and `var(--name)` to reuse them:
     border-color: var(--accent);
 }
 
-.panel .title {
+.panel-title {
     color: var(--muted);
 }
 ```
 
-The example above demonstrates variable use; the descendant selector shown in the last rule is not yet supported, so use a separate class selector such as `.panel-title` on the title object.
+Put the `panel-title` class directly on the title object; descendant selectors are not supported.
 
 Accepted color formats:
 - Hex: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`.
