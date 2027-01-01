@@ -57,6 +57,7 @@ add_executable(indivolp-runtime
     src/physics2d.cpp
     src/particles2d.cpp
     src/save_data.cpp
+    src/tilemap2d.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json)
@@ -92,4 +93,11 @@ if(BUILD_TESTING)
     target_include_directories(indivolp-save-tests PRIVATE src)
     target_link_libraries(indivolp-save-tests PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME indivolp-save-data COMMAND indivolp-save-tests)
+
+    add_executable(indivolp-tilemap-tests
+        src/tilemap2d.cpp
+        tests/tilemap2d_tests.cpp
+    )
+    target_include_directories(indivolp-tilemap-tests PRIVATE src)
+    add_test(NAME indivolp-tilemap2d COMMAND indivolp-tilemap-tests)
 endif()
