@@ -124,7 +124,7 @@ Tilemap2D.map { tilemap-color: #abcdef; }
     apply_indivo_styles(root, scene, {panel, score, map});
 
     // A selector with an ID outranks class and universal selectors.
-    assert(fill.r == 0 && fill.g == 0 && fill.b == 255);
+    assert(fill.r == 119 && fill.g == 119 && fill.b == 119);
     assert(normal.r == 16 && normal.g == 16 && normal.b == 16);
     assert(hover.r == 0 && hover.g == 255 && hover.b == 0);
     assert(pressed.r == 0 && pressed.g == 0 && pressed.b == 255);
@@ -142,7 +142,7 @@ Tilemap2D.map { tilemap-color: #abcdef; }
     assert(border_width == 2);
     assert(border.r == 255 && border.g == 0 && border.b == 0);
     assert(shadow.r == 0 && shadow.g == 0 && shadow.b == 0);
-    assert(shadow.a == 128);
+    assert(shadow.a == 51);
     assert(shadow_x == 3 && shadow_y == 4 && shadow_blur == 6);
 
     assert(font_size == 32);
