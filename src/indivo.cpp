@@ -489,6 +489,11 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "self.tag") return c.object_tag;
     if (name == "Input.mouse_x") return static_cast<double>(c.mouse_x);
     if (name == "Input.mouse_y") return static_cast<double>(c.mouse_y);
+    if (name == "Input.mouse_world_x") return static_cast<double>(c.mouse_world_x);
+    if (name == "Input.mouse_world_y") return static_cast<double>(c.mouse_world_y);
+    if (name == "Camera.x") return c.camera_x ? static_cast<double>(*c.camera_x) : 0.0;
+    if (name == "Camera.y") return c.camera_y ? static_cast<double>(*c.camera_y) : 0.0;
+    if (name == "Camera.zoom") return c.camera_zoom ? static_cast<double>(*c.camera_zoom) : 1.0;
     if (name == "Time.elapsed") return c.elapsed_time;
     if (name == "Time.delta") return c.delta_time;
     if (name == "Math.pi" || name == "math.pi") return 3.14159265358979323846;
@@ -519,6 +524,9 @@ void set_identifier(const std::string& name, const Value& value, EvalEnvironment
     if (name == "self.height" || name == "self.size.y") { if (c.height) *c.height = static_cast<float>(n); return; }
     if (name == "self.velocity_x" || name == "self.velocity.x" || name == "self.linear_velocity.x") { if (c.velocity_x) *c.velocity_x = static_cast<float>(n); return; }
     if (name == "self.velocity_y" || name == "self.velocity.y" || name == "self.linear_velocity.y") { if (c.velocity_y) *c.velocity_y = static_cast<float>(n); return; }
+    if (name == "Camera.x") { if (c.camera_x) *c.camera_x = static_cast<float>(n); return; }
+    if (name == "Camera.y") { if (c.camera_y) *c.camera_y = static_cast<float>(n); return; }
+    if (name == "Camera.zoom") { if (c.camera_zoom) *c.camera_zoom = static_cast<float>(std::clamp(n, 0.05, 20.0)); return; }
     if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
         throw std::runtime_error("Grounded state is read-only");
     if (name.rfind("self.", 0) == 0) {
@@ -741,6 +749,59 @@ private:
         if (name == "Input.just_mouse_pressed")
             return env_.context.mouse_down && env_.context.mouse_down[0] &&
                    (!env_.context.mouse_previous || !env_.context.mouse_previous[0]);
+
+        if (name == "Camera.set_position") {
+            if (args.size() != 2) throw std::runtime_error("Camera.set_position(x, y) expects 2 arguments");
+            if (env_.context.camera_x) *env_.context.camera_x = static_cast<float>(arg_number(0));
+            if (env_.context.camera_y) *env_.context.camera_y = static_cast<float>(arg_number(1));
+            return true;
+        }
+        if (name == "Camera.move") {
+            if (args.size() != 2) throw std::runtime_error("Camera.move(dx, dy) expects 2 arguments");
+            if (env_.context.camera_x) *env_.context.camera_x += static_cast<float>(arg_number(0));
+            if (env_.context.camera_y) *env_.context.camera_y += static_cast<float>(arg_number(1));
+            return true;
+        }
+        if (name == "Camera.set_zoom") {
+            if (args.size() != 1) throw std::runtime_error("Camera.set_zoom(value) expects 1 argument");
+            if (env_.context.camera_zoom)
+                *env_.context.camera_zoom = static_cast<float>(std::clamp(arg_number(0), 0.05, 20.0));
+            return true;
+        }
+        if (name == "Sprite.play") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.play(animation_name) expects 1 argument");
+            return env_.context.sprite_play && env_.context.sprite_play(arg_string(0));
+        }
+        if (name == "Sprite.stop") {
+            if (!args.empty()) throw std::runtime_error("Sprite.stop() expects no arguments");
+            if (env_.context.sprite_stop) env_.context.sprite_stop();
+            return true;
+        }
+        if (name == "Sprite.set_frame") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.set_frame(index) expects 1 argument");
+            return env_.context.sprite_set_frame && env_.context.sprite_set_frame(static_cast<int>(arg_number(0)));
+        }
+        if (name == "Sprite.flip_x") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.flip_x(value) expects 1 argument");
+            if (env_.context.sprite_flip_x) env_.context.sprite_flip_x(as_bool(args[0]));
+            return true;
+        }
+        if (name == "Sprite.flip_y") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.flip_y(value) expects 1 argument");
+            if (env_.context.sprite_flip_y) env_.context.sprite_flip_y(as_bool(args[0]));
+            return true;
+        }
+        if (name == "Sprite.set_rotation") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.set_rotation(degrees) expects 1 argument");
+            if (env_.context.sprite_set_rotation)
+                env_.context.sprite_set_rotation(static_cast<float>(arg_number(0)));
+            return true;
+        }
+        if (name == "Sprite.set_visible") {
+            if (args.size() != 1) throw std::runtime_error("Sprite.set_visible(value) expects 1 argument");
+            if (env_.context.sprite_set_visible) env_.context.sprite_set_visible(as_bool(args[0]));
+            return true;
+        }
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
