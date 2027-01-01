@@ -193,6 +193,45 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_expanded_math_api() {
+    const auto path = write_temp_script("indivo_math_api_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    self.power = Math.pow(2, 3)
+    self.atan = Math.atan2(1, 0)
+    self.logarithm = Math.log(2.718281828459045)
+    self.distance = Math.distance(0, 0, 3, 4)
+    self.approach = Math.move_towards(0, 5, 2)
+    self.smooth = Math.smoothstep(0, 1, 0.5)
+    self.radians = Math.deg_to_rad(180)
+    self.degrees = Math.rad_to_deg(Math.pi)
+    self.random_integer = Random.integer(1, 6)
+    if Random.boolean():
+        self.random_bool = 1
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.random_range = [](double minimum, double maximum) {
+        if (minimum == 1.0 && maximum == 7.0) return 3.8;
+        return 0.75;
+    };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "power") == 8.0);
+    assert(std::abs(field_number(fields, "atan") - 1.57079632679) < 0.0001);
+    assert(std::abs(field_number(fields, "logarithm") - 1.0) < 0.0001);
+    assert(field_number(fields, "distance") == 5.0);
+    assert(field_number(fields, "approach") == 2.0);
+    assert(field_number(fields, "smooth") == 0.5);
+    assert(std::abs(field_number(fields, "radians") - 3.14159265359) < 0.0001);
+    assert(std::abs(field_number(fields, "degrees") - 180.0) < 0.0001);
+    assert(field_number(fields, "random_integer") == 3.0);
+    assert(field_number(fields, "random_bool") == 1.0);
+    std::filesystem::remove(path);
+}
+
 static void test_time_scale_and_pause_api() {
     const auto path = write_temp_script("indivo_time_scale_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -417,6 +456,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_expanded_math_api();
     test_time_scale_and_pause_api();
     test_text_and_button_ui_api();
     test_collision_exit_events();
