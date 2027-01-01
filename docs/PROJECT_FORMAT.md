@@ -97,7 +97,7 @@ All paths are relative to the project folder. The entry scene and texture paths 
 ## Components currently implemented
 
 - `Transform`: `position` and `size`, each a two-number array.
-- `SpriteRenderer`: optional `texture` path and optional RGBA `color`. If texture is omitted, the object is drawn as a solid rectangle. Supports `source_rect: [x, y, width, height]` for selecting a region from a texture atlas, `rotation` in degrees, `flip_x`, `flip_y`, and `visible`. Textures are loaded from the project folder; missing or invalid textures stop loading with a readable error.
+- `SpriteRenderer`: optional `texture` path and optional RGBA `color`. If texture is omitted, the object is drawn as a solid rectangle. Supports `source_rect: [x, y, width, height]` for selecting a region from a texture atlas, `rotation` in degrees, `flip_x`, `flip_y`, `visible`, and integer `sorting_order` (lower values render behind higher values). Textures are loaded from the project folder; missing or invalid textures stop loading with a readable error.
 - `SpriteAnimator`: optional component for frame-based 2D sprite animation. It requires a `SpriteRenderer.texture` and an `animations` object. An animation can declare explicit `frames` as arrays of `[x, y, width, height]`, or use a regular atlas grid with `frame_width`, `frame_height`, `frame_count`, optional `columns`, `start_x`, and `start_y`. Each animation supports `fps` and `loop`. Component-level `default` selects the initial animation and `play_on_start` controls automatic playback.
 - `Rigidbody2D`: `body_type` is `static` or `dynamic`; `gravity_scale`, `velocity_x`, and `velocity_y` are optional.
 - `BoxCollider2D`: enables the current axis-aligned box collision handling.
