@@ -33,6 +33,9 @@ struct IndivoContext {
     std::string object_tag;
     double delta_time = 0.0;
     double elapsed_time = 0.0;
+    double real_delta_time = 0.0;
+    double real_elapsed_time = 0.0;
+    float* time_scale = nullptr;
     std::unordered_map<std::string, IndivoValue>* fields = nullptr;
 
     std::function<bool(const std::string&)> overlaps_id;
