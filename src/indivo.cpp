@@ -910,6 +910,28 @@ private:
             env_.context.text_set_wrap_width(static_cast<int>(std::clamp(arg_number(0), 0.0, 8192.0)));
             return true;
         }
+        if (name == "UI.is_hovered") {
+            if (!args.empty()) throw std::runtime_error("UI.is_hovered() expects no arguments");
+            return env_.context.ui_is_hovered && env_.context.ui_is_hovered();
+        }
+        if (name == "UI.is_pressed") {
+            if (!args.empty()) throw std::runtime_error("UI.is_pressed() expects no arguments");
+            return env_.context.ui_is_pressed && env_.context.ui_is_pressed();
+        }
+        if (name == "UI.just_clicked") {
+            if (!args.empty()) throw std::runtime_error("UI.just_clicked() expects no arguments");
+            return env_.context.ui_just_clicked && env_.context.ui_just_clicked();
+        }
+        if (name == "UI.just_released") {
+            if (!args.empty()) throw std::runtime_error("UI.just_released() expects no arguments");
+            return env_.context.ui_just_released && env_.context.ui_just_released();
+        }
+        if (name == "UI.set_enabled") {
+            if (args.size() != 1) throw std::runtime_error("UI.set_enabled(bool) expects 1 argument");
+            if (!env_.context.ui_set_enabled) throw std::runtime_error("UI.set_enabled requires a Button2D component");
+            env_.context.ui_set_enabled(as_bool(args[0]));
+            return true;
+        }
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
