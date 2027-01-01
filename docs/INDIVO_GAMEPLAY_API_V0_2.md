@@ -89,13 +89,15 @@ Loops are capped at 10,000 iterations per script execution. Hitting the limit ra
 
 ## Collision and trigger queries
 
-Every object with a `BoxCollider2D` participates in AABB overlap detection. Use `is_trigger: true` for overlap-only interaction that should not act as a landing surface.
+Every object with a `BoxCollider2D` participates in AABB overlap detection when the collision masks allow the pair to interact. Use `is_trigger: true` for overlap-only interaction that never blocks a moving body.
 
 Example component:
 
 ```json
 "BoxCollider2D": {
-  "is_trigger": true
+  "is_trigger": true,
+  "layer": 2,
+  "mask": 1
 }
 ```
 
@@ -118,7 +120,36 @@ Collision query functions:
 - `Physics2D.just_entered_tag("coin")` — a matching tagged overlap began this frame.
 - `Physics2D.overlap_count()` — number of current overlaps.
 
-These are AABB queries, not a complete collision solver. The current solid response is limited to dynamic bodies landing on top of static/kinematic colliders; side collision response, collision layers, masks, continuous collision detection, joints, and a full contact event system are not implemented yet.
+These are AABB queries, not a complete collision engine. Dynamic bodies resolve against static colliders on the horizontal and vertical axes, including side walls, floors and ceilings. The solver uses adaptive substeps to reduce tunnelling but does not guarantee continuous collision detection at every speed. Dynamic-to-dynamic solid resolution, polygon and circle shapes, one-way platforms, joints, and a full contact event system are not implemented yet. Collision pairs are filtered mutually: A's mask must include B's layer and B's mask must include A's layer.
+
+## Collision materials and layers
+
+`Rigidbody2D` supports optional `restitution` and `friction`, both in the range 0–1. Restitution controls the bounce at a solid contact; friction reduces tangent velocity at contact. A value of 0 is the default for both.
+
+`BoxCollider2D` supports:
+- `is_trigger`: overlap-only sensor; never blocks movement.
+- `layer`: unsigned 32-bit layer bit value, default 1.
+- `mask`: unsigned 32-bit bit mask of layers this collider can interact with, default `4294967295` (all bits).
+
+Both colliders must accept each other for an interaction. For example, a player on layer 1 with mask 2 interacts with a sensor on layer 2 only when the sensor's mask includes layer 1.
+
+```json
+{
+  "components": {
+    "Rigidbody2D": {
+      "body_type": "dynamic",
+      "restitution": 0.35,
+      "friction": 0.15
+    },
+    "BoxCollider2D": {
+      "layer": 1,
+      "mask": 3
+    }
+  }
+}
+```
+
+The current solver resolves dynamic-to-static axis-aligned box contacts on the left, right, top and bottom. It uses adaptive time substeps to reduce tunnelling. Dynamic-to-dynamic solid contacts and a formal continuous-collision guarantee are not provided.
 
 ## Spawning and deleting objects
 
