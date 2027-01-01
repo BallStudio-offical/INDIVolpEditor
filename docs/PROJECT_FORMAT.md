@@ -106,6 +106,7 @@ The runtime stores persistent Indivo values in `user_data/save.json`. This folde
 - `SpriteRenderer`: optional `texture` path and optional RGBA `color`. If texture is omitted, the object is drawn as a solid rectangle. Supports `source_rect: [x, y, width, height]` for selecting a region from a texture atlas, `rotation` in degrees, `flip_x`, `flip_y`, `visible`, and integer `sorting_order` (lower values render behind higher values). Textures are loaded from the project folder; missing or invalid textures stop loading with a readable error.
 - `SpriteAnimator`: optional component for frame-based 2D sprite animation. It requires a `SpriteRenderer.texture` and an `animations` object. An animation can declare explicit `frames` as arrays of `[x, y, width, height]`, or use a regular atlas grid with `frame_width`, `frame_height`, `frame_count`, optional `columns`, `start_x`, and `start_y`. Each animation supports `fps` and `loop`. Component-level `default` selects the initial animation and `play_on_start` controls automatic playback.
 - `ParticleEmitter`: optional 2D particle system attached to any object. Supports `emitting`, `rate` (particles/second), `lifetime`, `speed_min`, `speed_max`, `angle` and `spread` (degrees), `gravity_scale`, `size`, `max_particles` (clamped to 1–8192), and RGBA `color`. The emitter origin is the center of its owner object. Script controls are documented in the Indivo gameplay API.
+- `Tilemap2D`: optional atlas-backed grid renderer. Requires project-relative `texture`, `tile_width`, `tile_height`, `columns`, `map_width`, `map_height`, and a row-major `tiles` integer array with exactly `map_width * map_height` cells. Tile ID 0 is the first atlas cell, then IDs advance left-to-right and top-to-bottom; `-1` leaves a cell empty. Optional `scale`, RGBA `color`, and `sorting_order` control size, tint, and layer order. Maps are capped at 2,097,152 cells. Tiles are visual only and do not create physics colliders.
 - `TextRenderer`: optional font-rendered UTF-8 text. Requires a project-relative `font` path to a TrueType/OpenType font file. Supports `text`, `font_size` (6–192), RGBA `color`, and `wrap_width` (0 means line breaks only). Text is anchored at the object's Transform position and rendered through the 2D camera.
 - `Button2D`: optional clickable world-space rectangular button. Supports `enabled`, `normal_color`, `hover_color`, `pressed_color`, and `disabled_color`. Hit testing uses the object's Transform rectangle; the uppermost overlapping button by `sorting_order` receives the click. Combine with `TextRenderer` for a labeled button.
 - `Rigidbody2D`: `body_type` is `static` or `dynamic`; `gravity_scale`, `mass`, `velocity_x`, `velocity_y`, `restitution`, and `friction` are optional. Mass defaults to 1 and is clamped to 0.001–1,000,000; restitution and friction are clamped to 0–1.
@@ -113,6 +114,37 @@ The runtime stores persistent Indivo values in `user_data/save.json`. This folde
 - `IndivoScript`: loads an Indivo script from a project-relative `source` path. The runtime calls `start(self)` once and `update(self, dt)` each frame. The interpreter supports conditionals, numeric `for`/ `while` loops, persistent per-object fields, and built-in gameplay APIs described in `INDIVO_GAMEPLAY_API_V0_2.md`.
 
 Objects do not receive movement, physics, collision, or input behavior because of their names. Behavior comes from components.
+
+## Tilemap2D example
+
+A 4×3 level using a 16×16 tile atlas with 8 columns:
+
+```json
+{
+  "id": "level_tiles",
+  "name": "Level Tiles",
+  "position": [0, 0],
+  "components": {
+    "Tilemap2D": {
+      "texture": "assets/tiles.png",
+      "tile_width": 16,
+      "tile_height": 16,
+      "columns": 8,
+      "map_width": 4,
+      "map_height": 3,
+      "scale": 2,
+      "sorting_order": -10,
+      "tiles": [
+        0, 0, 0, 0,
+        1, 2, 3, 1,
+        8, 8, -1, 8
+      ]
+    }
+  }
+}
+```
+
+The `tiles` array is row-major: the first `map_width` entries are the top row. A tile ID maps to atlas coordinates `(id % columns, floor(id / columns))`. The atlas must contain the selected cell. Use `-1` for transparent empty cells. The component currently draws tiles only; add separate collider objects for physical level boundaries.
 
 ## 2D camera
 
