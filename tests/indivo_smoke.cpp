@@ -178,6 +178,28 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_collision_exit_events() {
+    const auto path = write_temp_script("indivo_collision_exit_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    if Physics2D.just_exited("wall_1"):
+        self.left_wall = 1
+    if Physics2D.just_exited_tag("hazard"):
+        self.left_hazard = 1
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.exited_id = [](const std::string& id) { return id == "wall_1"; };
+    context.exited_tag = [](const std::string& tag) { return tag == "hazard"; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "left_wall") == 1.0);
+    assert(field_number(fields, "left_hazard") == 1.0);
+    std::filesystem::remove(path);
+}
+
 static void test_save_api() {
     const auto path = write_temp_script("indivo_save_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -289,6 +311,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_collision_exit_events();
     test_save_api();
     test_sprite_and_camera_api();
     std::cout << "Indivo smoke tests passed\n";
