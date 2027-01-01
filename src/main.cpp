@@ -78,6 +78,7 @@ struct GameObject {
 
     bool visible = true;
     bool draw_rect = true;
+    bool screen_space = false;
     bool has_rigidbody = false;
     bool dynamic = false;
     bool has_collider = false;
@@ -331,6 +332,14 @@ static GameObject load_object(const json& source,
     const json empty = json::object();
     const json& components = source.contains("components") && source["components"].is_object()
         ? source["components"] : empty;
+
+    if (components.contains("Canvas2D")) {
+        const auto& component = components["Canvas2D"];
+        const std::string mode = component.value("mode", std::string("world"));
+        if (mode != "world" && mode != "screen")
+            throw std::runtime_error("Canvas2D.mode must be 'world' or 'screen' on object '" + object.name + "'");
+        object.screen_space = mode == "screen";
+    }
 
     if (components.contains("Transform")) {
         const auto& component = components["Transform"];
@@ -861,9 +870,11 @@ int main(int argc, char** argv) {
             int hovered_button_order = std::numeric_limits<int>::min();
             for (const auto& object : objects) {
                 if (!object.has_button || !object.button_enabled || !object.visible) continue;
+                const float pointer_x = object.screen_space ? mouse_x : mouse_world_x;
+                const float pointer_y = object.screen_space ? mouse_y : mouse_world_y;
                 const bool contains_pointer =
-                    mouse_world_x >= object.rect.x && mouse_world_x <= object.rect.x + object.rect.w &&
-                    mouse_world_y >= object.rect.y && mouse_world_y <= object.rect.y + object.rect.h;
+                    pointer_x >= object.rect.x && pointer_x <= object.rect.x + object.rect.w &&
+                    pointer_y >= object.rect.y && pointer_y <= object.rect.y + object.rect.h;
                 if (contains_pointer && object.sorting_order >= hovered_button_order) {
                     hovered_button_order = object.sorting_order;
                     hovered_button_id = object.id;
@@ -1354,12 +1365,14 @@ int main(int argc, char** argv) {
                 auto& object = *object_ptr;
                 rebuild_text_texture(object, renderer);
                 if (!object.visible) continue;
-                SDL_FRect screen_rect{
-                    (object.rect.x - camera_x) * camera_zoom + viewport_width * 0.5f,
-                    (object.rect.y - camera_y) * camera_zoom + viewport_height * 0.5f,
-                    object.rect.w * camera_zoom,
-                    object.rect.h * camera_zoom
-                };
+                SDL_FRect screen_rect = object.screen_space
+                    ? SDL_FRect{object.rect.x, object.rect.y, object.rect.w, object.rect.h}
+                    : SDL_FRect{
+                        (object.rect.x - camera_x) * camera_zoom + viewport_width * 0.5f,
+                        (object.rect.y - camera_y) * camera_zoom + viewport_height * 0.5f,
+                        object.rect.w * camera_zoom,
+                        object.rect.h * camera_zoom
+                    };
                 SDL_Color render_color = object.color;
                 if (object.has_button) {
                     if (!object.button_enabled) render_color = object.button_disabled_color;
