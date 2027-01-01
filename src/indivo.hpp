@@ -16,6 +16,8 @@ struct IndivoContext {
     float* height = nullptr;
     float* velocity_x = nullptr;
     float* velocity_y = nullptr;
+    float* mass = nullptr;
+    bool* has_rigidbody = nullptr;
     bool* grounded = nullptr;
     const bool* keys_down = nullptr;
     const bool* keys_previous = nullptr;
@@ -54,6 +56,9 @@ struct IndivoContext {
     float mouse_wheel_x = 0.0f;
     float mouse_wheel_y = 0.0f;
     std::function<int()> overlap_count;
+    std::function<void(float, float)> body_add_force;
+    std::function<void(float, float)> body_apply_impulse;
+    std::function<void(float, float)> body_set_velocity;
     std::function<bool(const std::string&)> object_exists;
     std::function<std::string(const std::string&)> find_by_tag;
     std::function<std::string(const std::string&)> find_by_name;
