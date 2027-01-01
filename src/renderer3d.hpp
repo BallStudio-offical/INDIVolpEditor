@@ -1,21 +1,33 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
 #include <vector>
 
 namespace indivolp::render3d {
 
-struct Vec3 {
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-};
+struct Vec2 { float x = 0.0f; float y = 0.0f; };
+struct Vec3 { float x = 0.0f; float y = 0.0f; };
 
 struct Color {
     std::uint8_t r = 0;
     std::uint8_t g = 0;
     std::uint8_t b = 0;
     std::uint8_t a = 255;
+};
+
+struct Texture2D {
+    int width = 0;
+    int height = 0;
+    std::vector<Color> pixels;
+    bool repeat = true;
+    bool bilinear = false;
+    bool valid() const {
+        return width > 0 && height > 0 &&
+            pixels.size() == static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    }
 };
 
 struct Camera {
@@ -35,12 +47,18 @@ struct Transform {
 struct Mesh {
     std::vector<Vec3> vertices;
     std::vector<std::uint32_t> indices;
+    // Optional per-vertex attributes. When present, each array matches vertices.size().
+    std::vector<Vec2> uvs;
+    std::vector<Vec3> normals;
 };
 
 struct Material {
     Color color{210, 220, 240, 255};
-    float ambient = 0.28f;
-    float diffuse = 0.72f;
+    float ambient = 0.22f;
+    float diffuse = 0.78f;
+    float specular = 0.0f;
+    float shininess = 32.0f;
+    std::shared_ptr<const Texture2D> texture;
 };
 
 struct Instance {
@@ -50,9 +68,24 @@ struct Instance {
     bool visible = true;
 };
 
+enum class LightType { Directional, Point };
+
+struct Light {
+    LightType type = LightType::Directional;
+    Vec3 position{0.0f, 4.0f, 0.0f};
+    // Direction is the direction in which light rays travel.
+    Vec3 direction{-0.4f, -1.0f, 0.3f};
+    Color color{255, 255, 255, 255};
+    float intensity = 1.0f;
+    float range = 12.0f;
+};
+
 struct Scene {
     Camera camera;
     std::vector<Instance> instances;
+    std::vector<Light> lights;
+    float ambient_light = 0.18f;
+    bool backface_culling = false;
 };
 
 struct Framebuffer {
@@ -68,6 +101,7 @@ struct Framebuffer {
 Mesh make_cube();
 Mesh make_plane();
 Mesh make_uv_sphere(int segments = 20, int rings = 12);
+Mesh load_obj(const std::filesystem::path& path);
 
 // Pixels are packed as 0xAARRGGBB, suitable for SDL_PIXELFORMAT_ARGB8888.
 void render(const Scene& scene, Framebuffer& target, Color clear_color);
