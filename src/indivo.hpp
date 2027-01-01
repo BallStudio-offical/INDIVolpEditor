@@ -58,6 +58,10 @@ struct IndivoContext {
     std::function<void(bool)> sprite_flip_y;
     std::function<void(float)> sprite_set_rotation;
     std::function<void(bool)> sprite_set_visible;
+    std::function<void(int)> particles_burst;
+    std::function<void(bool)> particles_set_emitting;
+    std::function<void(float)> particles_set_rate;
+    std::function<void()> particles_clear;
 };
 
 class IndivoScript {
