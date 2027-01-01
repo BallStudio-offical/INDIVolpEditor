@@ -912,7 +912,7 @@ int main(int argc, char** argv) {
                 for (std::size_t index = 0; index < object.tilemap_solid_rects.size(); ++index) {
                     const auto& solid = object.tilemap_solid_rects[index];
                     indivolp::PhysicsBody2D body;
-                    body.id = object.id + "#tile_solid_" + std::to_string(index);
+                    body.id = object.id;
                     body.x = object.rect.x + static_cast<float>(solid.x) * world_tile_width;
                     body.y = object.rect.y + static_cast<float>(solid.y) * world_tile_height;
                     body.width = static_cast<float>(solid.width) * world_tile_width;
@@ -1154,6 +1154,18 @@ int main(int argc, char** argv) {
                     return false;
                 };
                 context.overlap_count = [&]() { return static_cast<int>(object.overlaps.size()); };
+                context.raycast = [&](float origin_x, float origin_y, float direction_x,
+                                      float direction_y, float maximum_distance,
+                                      std::uint32_t layer_mask) {
+                    const auto hit = indivolp::raycast_2d(
+                        physics_bodies, origin_x, origin_y, direction_x, direction_y,
+                        maximum_distance, layer_mask);
+                    if (!hit) return IndivoRaycastHit{};
+                    return IndivoRaycastHit{
+                        true, hit->id, hit->distance, hit->point_x, hit->point_y,
+                        hit->normal_x, hit->normal_y
+                    };
+                };
                 context.object_exists = [&](const std::string& id) {
                     return std::any_of(objects.begin(), objects.end(), [&](const GameObject& candidate) {
                         return candidate.id == id && !pending_destroy.contains(id);
