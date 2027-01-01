@@ -216,8 +216,9 @@ def update(self, dt):
     float red = 0, green = 0, blue = 0, alpha = 0;
     int wrap_width = 0;
 
+    std::unordered_map<std::string, IndivoValue> fields;
     IndivoContext context;
-    context.fields = new std::unordered_map<std::string, IndivoValue>();
+    context.fields = &fields;
     context.ui_is_hovered = [&]() { return hovered; };
     context.ui_is_pressed = [&]() { return pressed; };
     context.ui_just_clicked = [&]() { return clicked; };
@@ -231,15 +232,14 @@ def update(self, dt):
 
     auto script = IndivoScript::load(path);
     script->update(context, 0.016f);
-    assert(field_number(*context.fields, "hovered") == 1.0);
-    assert(field_number(*context.fields, "pressed") == 1.0);
-    assert(field_number(*context.fields, "clicked") == 1.0);
-    assert(field_number(*context.fields, "released") == 1.0);
+    assert(field_number(fields, "hovered") == 1.0);
+    assert(field_number(fields, "pressed") == 1.0);
+    assert(field_number(fields, "clicked") == 1.0);
+    assert(field_number(fields, "released") == 1.0);
     assert(!enabled);
     assert(text_value == "Loading...");
     assert(red == 255 && green == 220 && blue == 90 && alpha == 255);
     assert(wrap_width == 240);
-    delete context.fields;
     std::filesystem::remove(path);
 }
 
