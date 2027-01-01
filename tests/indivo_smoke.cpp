@@ -193,6 +193,56 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_rigidbody_force_api() {
+    const auto path = write_temp_script("indivo_rigidbody_force_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    self.mass_value = self.mass
+    if self.has_rigidbody:
+        self.body_present = 1
+    Rigidbody2D.add_force(10, 0)
+    self.after_force = self.velocity_x
+    Rigidbody2D.apply_impulse(4, 2)
+    self.after_impulse = self.velocity_x
+    Rigidbody2D.set_velocity(7, 8)
+    self.final_x = self.velocity_x
+    self.final_y = self.velocity_y
+)INDIVO");
+
+    float velocity_x = 0.0f;
+    float velocity_y = 0.0f;
+    float mass = 2.0f;
+    bool has_rigidbody = true;
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.velocity_x = &velocity_x;
+    context.velocity_y = &velocity_y;
+    context.mass = &mass;
+    context.has_rigidbody = &has_rigidbody;
+    context.body_add_force = [&](float force_x, float force_y) {
+        velocity_x += force_x * static_cast<float>(context.delta_time) / mass;
+        velocity_y += force_y * static_cast<float>(context.delta_time) / mass;
+    };
+    context.body_apply_impulse = [&](float impulse_x, float impulse_y) {
+        velocity_x += impulse_x / mass;
+        velocity_y += impulse_y / mass;
+    };
+    context.body_set_velocity = [&](float x, float y) {
+        velocity_x = x;
+        velocity_y = y;
+    };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.1f);
+    assert(field_number(fields, "mass_value") == 2.0);
+    assert(field_number(fields, "body_present") == 1.0);
+    assert(std::abs(field_number(fields, "after_force") - 0.5) < 0.001);
+    assert(std::abs(field_number(fields, "after_impulse") - 2.5) < 0.001);
+    assert(field_number(fields, "final_x") == 7.0);
+    assert(field_number(fields, "final_y") == 8.0);
+    std::filesystem::remove(path);
+}
+
 static void test_input_action_map_api() {
     const auto path = write_temp_script("indivo_action_map_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -529,6 +579,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_rigidbody_force_api();
     test_input_action_map_api();
     test_expanded_math_api();
     test_time_scale_and_pause_api();
