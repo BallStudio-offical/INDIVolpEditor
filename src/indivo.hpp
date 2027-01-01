@@ -19,6 +19,9 @@ struct IndivoContext {
     bool* grounded = nullptr;
     const bool* keys_down = nullptr;
     const bool* keys_previous = nullptr;
+    std::function<bool(const std::string&)> action_down;
+    std::function<bool(const std::string&)> action_just_pressed;
+    std::function<bool(const std::string&)> action_just_released;
     const bool* mouse_down = nullptr;
     const bool* mouse_previous = nullptr;
     float mouse_x = 0.0f;
