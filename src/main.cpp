@@ -103,9 +103,45 @@ static std::filesystem::path safe_project_path(const std::filesystem::path& root
     return full;
 }
 
+class TextureCache {
+public:
+    ~TextureCache() { clear(); }
+
+    SDL_Texture* load(SDL_Renderer* renderer,
+                      const std::filesystem::path& root,
+                      const std::string& relative_path,
+                      const std::string& object_name) {
+        const auto path = safe_project_path(root, relative_path, "Texture");
+        if (!std::filesystem::is_regular_file(path))
+            throw std::runtime_error("Texture not found for object '" + object_name + "': " + path.string());
+
+        const auto key = path.generic_string();
+        const auto found = textures_.find(key);
+        if (found != textures_.end()) return found->second;
+
+        SDL_Texture* texture = IMG_LoadTexture(renderer, path.string().c_str());
+        if (!texture)
+            throw std::runtime_error("Cannot load texture for object '" + object_name + "': " + SDL_GetError());
+        textures_.emplace(key, texture);
+        return texture;
+    }
+
+    void clear() {
+        for (auto& entry : textures_)
+            if (entry.second) SDL_DestroyTexture(entry.second);
+        textures_.clear();
+    }
+
+    std::size_t size() const { return textures_.size(); }
+
+private:
+    std::unordered_map<std::string, SDL_Texture*> textures_;
+};
+
 static GameObject load_object(const json& source,
                               const std::filesystem::path& root,
                               SDL_Renderer* renderer,
+                              TextureCache& texture_cache,
                               std::uint64_t& next_id) {
     if (!source.is_object()) throw std::runtime_error("Scene objects must be JSON objects");
 
@@ -169,12 +205,8 @@ static GameObject load_object(const json& source,
             object.has_source_rect = true;
         }
         if (component.contains("texture") && component["texture"].is_string()) {
-            const auto path = safe_project_path(root, component["texture"].get<std::string>(), "Texture");
-            if (!std::filesystem::is_regular_file(path))
-                throw std::runtime_error("Texture not found for object '" + object.name + "': " + path.string());
-            object.texture = IMG_LoadTexture(renderer, path.string().c_str());
-            if (!object.texture)
-                throw std::runtime_error("Cannot load texture for object '" + object.name + "': " + SDL_GetError());
+            object.texture = texture_cache.load(renderer, root,
+                component["texture"].get<std::string>(), object.name);
         }
     }
 
@@ -327,6 +359,7 @@ int main(int argc, char** argv) {
     SDL_Renderer* renderer = nullptr;
     std::vector<GameObject> objects;
     AudioEngine audio;
+    TextureCache texture_cache;
 
     try {
         const auto project = indivolp::load_project(argv[1]);
@@ -381,7 +414,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("Scene 'objects' must be an array");
             std::unordered_set<std::string> ids;
             for (const auto& source : scene["objects"]) {
-                auto object = load_object(source, project.root, renderer, next_id);
+                auto object = load_object(source, project.root, renderer, texture_cache, next_id);
                 if (object.id.empty() || !ids.insert(object.id).second)
                     throw std::runtime_error("Scene contains an empty or duplicate object id: " + object.id);
                 objects.push_back(std::move(object));
@@ -397,8 +430,7 @@ int main(int argc, char** argv) {
         };
 
         auto destroy_all_objects = [&]() {
-            for (auto& object : objects)
-                if (object.texture) SDL_DestroyTexture(object.texture);
+            // TextureCache owns shared textures; scene objects only hold non-owning pointers.
             objects.clear();
         };
 
@@ -752,6 +784,7 @@ int main(int argc, char** argv) {
         }
 
         destroy_all_objects();
+        texture_cache.clear();
         audio.shutdown();
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);
@@ -759,8 +792,8 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Runtime error: " << error.what() << "\n";
-        for (auto& object : objects)
-            if (object.texture) SDL_DestroyTexture(object.texture);
+        objects.clear();
+        texture_cache.clear();
         audio.shutdown();
         if (renderer) SDL_DestroyRenderer(renderer);
         if (window) SDL_DestroyWindow(window);
