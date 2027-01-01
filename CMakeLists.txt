@@ -59,6 +59,7 @@ add_executable(indivolp-runtime
     src/particles2d.cpp
     src/save_data.cpp
     src/tilemap2d.cpp
+    src/renderer3d.cpp
 )
 target_include_directories(indivolp-runtime PRIVATE src)
 target_link_libraries(indivolp-runtime PRIVATE SDL3::SDL3 SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json)
@@ -118,4 +119,11 @@ if(BUILD_TESTING)
     target_include_directories(indivolp-style-tests PRIVATE src)
     target_link_libraries(indivolp-style-tests PRIVATE SDL3::SDL3 nlohmann_json::nlohmann_json)
     add_test(NAME indivolp-css-styles COMMAND indivolp-style-tests)
+
+    add_executable(indivolp-3d-renderer-tests
+        src/renderer3d.cpp
+        tests/renderer3d_tests.cpp
+    )
+    target_include_directories(indivolp-3d-renderer-tests PRIVATE src)
+    add_test(NAME indivolp-renderer3d COMMAND indivolp-3d-renderer-tests)
 endif()
