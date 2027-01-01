@@ -124,7 +124,7 @@ These are AABB queries, not a complete collision engine. Dynamic bodies resolve 
 
 ## Collision materials and layers
 
-`Rigidbody2D` supports optional `restitution` and `friction`, both in the range 0–1. Restitution controls the bounce at a solid contact; friction reduces tangent velocity at contact. A value of 0 is the default for both.
+`Rigidbody2D` supports optional `mass` (default 1, clamped to 0.001–1,000,000), `restitution`, and `friction` (both in the range 0–1). Mass controls how much a dynamic body responds to an impact. Restitution controls the bounce at a solid contact; friction reduces tangent velocity at contact. A value of 0 is the default for restitution and friction.
 
 `BoxCollider2D` supports:
 - `is_trigger`: overlap-only sensor; never blocks movement.
@@ -138,6 +138,7 @@ Both colliders must accept each other for an interaction. For example, a player 
   "components": {
     "Rigidbody2D": {
       "body_type": "dynamic",
+      "mass": 2.0,
       "restitution": 0.35,
       "friction": 0.15
     },
