@@ -855,6 +855,12 @@ private:
             if (!env_.context.save_delete) throw std::runtime_error("Save data service is unavailable");
             return env_.context.save_delete(arg_string(0));
         }
+        if (name == "Save.clear") {
+            if (!args.empty()) throw std::runtime_error("Save.clear() expects no arguments");
+            if (!env_.context.save_clear) throw std::runtime_error("Save data service is unavailable");
+            env_.context.save_clear();
+            return true;
+        }
         if (name == "Save.flush") {
             if (!args.empty()) throw std::runtime_error("Save.flush() expects no arguments");
             if (!env_.context.save_flush) throw std::runtime_error("Save data service is unavailable");
