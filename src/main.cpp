@@ -959,6 +959,45 @@ int main(int argc, char** argv) {
                         return candidate.id == id && !pending_destroy.contains(id);
                     });
                 };
+                context.find_by_tag = [&](const std::string& tag) -> std::string {
+                    const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.tag == tag && !pending_destroy.contains(candidate.id);
+                    });
+                    return found == objects.end() ? std::string{} : found->id;
+                };
+                context.find_by_name = [&](const std::string& name) -> std::string {
+                    const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.name == name && !pending_destroy.contains(candidate.id);
+                    });
+                    return found == objects.end() ? std::string{} : found->id;
+                };
+                context.get_object_name = [&](const std::string& id) -> std::string {
+                    const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.id == id && !pending_destroy.contains(id);
+                    });
+                    return found == objects.end() ? std::string{} : found->name;
+                };
+                context.get_object_tag = [&](const std::string& id) -> std::string {
+                    const auto found = std::find_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.id == id && !pending_destroy.contains(id);
+                    });
+                    return found == objects.end() ? std::string{} : found->tag;
+                };
+                context.count_tag = [&](const std::string& tag) {
+                    return static_cast<int>(std::count_if(objects.begin(), objects.end(), [&](const GameObject& candidate) {
+                        return candidate.tag == tag && !pending_destroy.contains(candidate.id);
+                    }));
+                };
+                context.destroy_tag = [&](const std::string& tag) {
+                    int destroyed = 0;
+                    for (const auto& candidate : objects) {
+                        if (candidate.tag == tag && !pending_destroy.contains(candidate.id)) {
+                            pending_destroy.insert(candidate.id);
+                            ++destroyed;
+                        }
+                    }
+                    return destroyed;
+                };
                 context.spawn = [&](const std::string& prefab_id, float x, float y) {
                     if (!scene.contains("prefabs") || !scene["prefabs"].is_object() ||
                         !scene["prefabs"].contains(prefab_id))
