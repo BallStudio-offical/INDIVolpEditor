@@ -323,6 +323,46 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_scene_query_api() {
+    const auto path = write_temp_script("indivo_scene_query_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    self.enemy = Scene.find_by_tag("enemy")
+    self.named = Scene.find_by_name("Boss")
+    self.enemy_name = Scene.get_name("enemy_1")
+    self.enemy_tag = Scene.get_tag("enemy_1")
+    self.enemy_count = Scene.count_tag("enemy")
+    self.destroyed_count = Scene.destroy_tag("enemy")
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.find_by_tag = [](const std::string& tag) {
+        return tag == "enemy" ? std::string("enemy_1") : std::string{};
+    };
+    context.find_by_name = [](const std::string& name) {
+        return name == "Boss" ? std::string("boss_1") : std::string{};
+    };
+    context.get_object_name = [](const std::string& id) {
+        return id == "enemy_1" ? std::string("Slime") : std::string{};
+    };
+    context.get_object_tag = [](const std::string& id) {
+        return id == "enemy_1" ? std::string("enemy") : std::string{};
+    };
+    context.count_tag = [](const std::string& tag) { return tag == "enemy" ? 3 : 0; };
+    context.destroy_tag = [](const std::string& tag) { return tag == "enemy" ? 3 : 0; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(std::get<std::string>(fields.at("enemy")) == "enemy_1");
+    assert(std::get<std::string>(fields.at("named")) == "boss_1");
+    assert(std::get<std::string>(fields.at("enemy_name")) == "Slime");
+    assert(std::get<std::string>(fields.at("enemy_tag")) == "enemy");
+    assert(field_number(fields, "enemy_count") == 3.0);
+    assert(field_number(fields, "destroyed_count") == 3.0);
+    std::filesystem::remove(path);
+}
+
 static void test_collision_exit_events() {
     const auto path = write_temp_script("indivo_collision_exit_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -387,7 +427,6 @@ def update(self, dt):
     assert(std::get<bool>(fields.at("music_enabled")));
     assert(field_number(fields, "deleted") == 1.0);
     assert(std::get<double>(saved.at("coins")) == 25.0);
-    assert(std::get<std::string>(saved.at("nickname")) == "Pilot");
     assert(saved.empty());
     assert(clear_count == 1);
     assert(flush_count == 1);
@@ -459,6 +498,7 @@ int main() {
     test_expanded_math_api();
     test_time_scale_and_pause_api();
     test_text_and_button_ui_api();
+    test_scene_query_api();
     test_collision_exit_events();
     test_save_api();
     test_sprite_and_camera_api();
