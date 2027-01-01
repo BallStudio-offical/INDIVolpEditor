@@ -671,6 +671,24 @@ private:
             const bool positive = key_state(1, false);
             return static_cast<double>((positive ? 1 : 0) - (negative ? 1 : 0));
         }
+        if (name == "Input.action_down" || name == "Input.action_pressed") {
+            if (args.size() != 1) throw std::runtime_error(name + " expects one action name");
+            return env_.context.action_down && env_.context.action_down(arg_string(0));
+        }
+        if (name == "Input.action_just_pressed") {
+            if (args.size() != 1) throw std::runtime_error("Input.action_just_pressed expects one action name");
+            return env_.context.action_just_pressed && env_.context.action_just_pressed(arg_string(0));
+        }
+        if (name == "Input.action_just_released") {
+            if (args.size() != 1) throw std::runtime_error("Input.action_just_released expects one action name");
+            return env_.context.action_just_released && env_.context.action_just_released(arg_string(0));
+        }
+        if (name == "Input.action_axis") {
+            if (args.size() != 2) throw std::runtime_error("Input.action_axis(negative, positive) expects two action names");
+            const bool negative = env_.context.action_down && env_.context.action_down(arg_string(0));
+            const bool positive = env_.context.action_down && env_.context.action_down(arg_string(1));
+            return static_cast<double>((positive ? 1 : 0) - (negative ? 1 : 0));
+        }
         if (name == "Time.set_scale") {
             if (args.size() != 1) throw std::runtime_error("Time.set_scale(value) expects 1 argument");
             if (env_.context.time_scale)
