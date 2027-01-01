@@ -46,6 +46,132 @@ The optional project settings file controls the initial window size and keyboard
 
 Each action value can be one key name or an array of key names. Supported names include A–Z, SPACE, LEFT, RIGHT, UP, DOWN, SHIFT, CTRL, ENTER and ESCAPE. An action is considered held while any of its bound keys is held. Direct key input remains available alongside action maps.
 
+## Indivo stylesheets (.ivstyle)
+
+A scene can load one or more CSS-like style sheets. Paths are relative to the project root and remain inside the project folder:
+
+```json
+{
+  "styles": [
+    "styles/theme.ivstyle",
+    "styles/hud.ivstyle"
+  ],
+  "objects": []
+}
+```
+
+The legacy `style_sheets` scene key is also accepted. A single string is accepted as well as an array. Objects can declare a whitespace-separated `class` value:
+
+```json
+{
+  "id": "score-panel",
+  "name": "Score Panel",
+  "tag": "hud",
+  "class": "panel score primary",
+  "components": {
+    "Button2D": {},
+    "TextRenderer": {
+      "font": "assets/fonts/Roboto-Regular.ttf",
+      "text": "Score: 0",
+      "font_size": 24
+    }
+  }
+}
+```
+
+### Selectors and cascade
+
+Supported selectors:
+
+- `*` — every scene object.
+- `.class` and compound classes such as `.panel.primary`.
+- `#object-id` — exact object ID.
+- Component selectors such as `SpriteRenderer`, `TextRenderer`, `Button2D`, `Tilemap2D`, `Canvas2D`, `ParticleEmitter`, and `Rigidbody2D`. Short aliases `sprite`, `text`, `button`, `tilemap`, `canvas`, and `particles` also work.
+- Attribute selectors: `[id="..."]`, `[name="..."]`, `[tag="..."]`, `[class="..."]`, `[class~="token"]`, `[component="Button2D"]`, `[visible="true"]`, and `[screen-space="true"]`.
+- Button pseudo-classes: `:normal`, `:hover`, `:pressed` / `:active`, `:disabled`, and `:enabled`. Other supported state selectors are `:visible`, `:hidden`, `:screen`, and `:world`.
+- Comma-separated selector groups, for example `.panel, #pause-menu`.
+
+The cascade applies lower-specificity rules first, then higher-specificity rules; later rules win when specificity is equal. ID selectors have higher specificity than classes, and classes/pseudo-classes/attributes outrank component selectors. A comma-separated selector group is applied only once to an object, using its most specific matching selector.
+
+Descendant/child combinators (`A B`, `A > B`), sibling selectors, nested selectors, and at-rules such as `@media` are not supported. The scene object model currently has no parent/child hierarchy for CSS combinators.
+
+### CSS variables and colors
+
+Use `:root` for project-wide custom properties and `var(--name)` to reuse them:
+
+```css
+:root {
+    --accent: #6c8cff;
+    --panel: rgba(22, 28, 44, 0.94);
+    --muted: hsl(215, 18%, 62%);
+}
+
+.panel {
+    background-color: var(--panel);
+    border-color: var(--accent);
+}
+
+.panel .title {
+    color: var(--muted);
+}
+```
+
+The example above demonstrates variable use; the descendant selector shown in the last rule is not yet supported, so use a separate class selector such as `.panel-title` on the title object.
+
+Accepted color formats:
+- Hex: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`.
+- Functions: `rgb()`, `rgba()`, `hsl()`, and `hsla()`, with comma-separated arguments.
+- Common names: `black`, `white`, `red`, `green`, `blue`, `yellow`, `orange`, `purple`, `pink`, `gray`, `silver`, `navy`, `teal`, `cyan`, `magenta`, `lime`, and `transparent`.
+
+Block comments (`/* ... */`) are supported.
+
+### Supported properties
+
+| Property | Effect |
+|---|---|
+| `color` | Changes object fill color and text color when the object has TextRenderer. |
+| `fill`, `background`, `background-color` | Changes object background/fill. On buttons, also sets the normal or pseudo-state button color. |
+| `text-color`, `font-color` | Changes TextRenderer color. |
+| `font-size` | Changes TextRenderer point size using the project's cached font resources. |
+| `text-align` | Aligns text left, center, or right inside the object's rectangle. |
+| `text-offset-x`, `text-offset-y` | Offsets rendered text in world or screen coordinates. |
+| `tilemap-color`, `tilemap-tint` | Tints a Tilemap2D. |
+| `button-normal-color`, `button-hover-color`, `button-pressed-color`, `button-disabled-color` | Sets individual Button2D state colors. |
+| `opacity` | Multiplies alpha on all styleable colors. Accepts 0–1 or a percentage. |
+| `x`, `left`, `y`, `top` | Sets Transform position. |
+| `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height` | Changes or constrains Transform size. |
+| `rotation`, `transform` | Rotation and transform functions: `rotate()`, `scale()`, `scaleX()`, `scaleY()`, and `translate()`. |
+| `z-index`, `sorting-order` | Sets render order. |
+| `display`, `visibility` | Shows or hides the object. `display: none` and `visibility: hidden` both hide it. |
+| `pointer-events` | `none` disables Button2D pointer hit testing; `auto` enables it. |
+| `border`, `border-width`, `border-color`, `border-style` | Draws a solid rectangular outline. Shorthand accepts a width, `solid`, and a color. |
+| `outline`, `outline-width`, `outline-color`, `outline-style` | Aliases for the border properties. |
+| `box-shadow-color`, `box-shadow-offset-x`, `box-shadow-offset-y`, `box-shadow-blur` | Draws a rectangular drop shadow; blur is approximated with layered translucent rectangles. |
+
+Button pseudo-state example:
+
+```css
+.button {
+    background-color: #34415f;
+    border: 2px solid #7185b8;
+}
+
+.button:hover {
+    background-color: #526da5;
+}
+
+.button:pressed {
+    background-color: #24314d;
+}
+
+.button:disabled {
+    background-color: #555b68;
+    opacity: 0.55;
+}
+```
+
+For a text object, `color` remains backward-compatible with the original v0.1 behavior and also updates its text color. Use `text-color` to change only the text. Styles are applied when a scene loads; hot reload and per-frame CSS recalculation are not implemented yet.
+
 ## Scene
 
 ```json
