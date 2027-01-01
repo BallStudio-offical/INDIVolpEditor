@@ -832,6 +832,35 @@ private:
             env_.context.particles_clear();
             return true;
         }
+        if (name == "Save.get") {
+            if (args.empty() || args.size() > 2)
+                throw std::runtime_error("Save.get(key[, fallback]) expects 1 or 2 arguments");
+            if (!env_.context.save_get) throw std::runtime_error("Save data service is unavailable");
+            const IndivoValue fallback = args.size() > 1 ? args[1] : IndivoValue{0.0};
+            return env_.context.save_get(arg_string(0), fallback);
+        }
+        if (name == "Save.set") {
+            if (args.size() != 2) throw std::runtime_error("Save.set(key, value) expects 2 arguments");
+            if (!env_.context.save_set) throw std::runtime_error("Save data service is unavailable");
+            env_.context.save_set(arg_string(0), args[1]);
+            return true;
+        }
+        if (name == "Save.has") {
+            if (args.size() != 1) throw std::runtime_error("Save.has(key) expects 1 argument");
+            if (!env_.context.save_has) throw std::runtime_error("Save data service is unavailable");
+            return env_.context.save_has(arg_string(0));
+        }
+        if (name == "Save.delete") {
+            if (args.size() != 1) throw std::runtime_error("Save.delete(key) expects 1 argument");
+            if (!env_.context.save_delete) throw std::runtime_error("Save data service is unavailable");
+            return env_.context.save_delete(arg_string(0));
+        }
+        if (name == "Save.flush") {
+            if (!args.empty()) throw std::runtime_error("Save.flush() expects no arguments");
+            if (!env_.context.save_flush) throw std::runtime_error("Save data service is unavailable");
+            env_.context.save_flush();
+            return true;
+        }
         if (name == "print") {
             for (std::size_t i = 0; i < args.size(); ++i) {
                 if (i) std::cout << ' ';
