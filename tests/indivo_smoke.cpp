@@ -193,6 +193,56 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_text_and_button_ui_api() {
+    const auto path = write_temp_script("indivo_text_button_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    if UI.is_hovered():
+        self.hovered = 1
+    if UI.is_pressed():
+        self.pressed = 1
+    if UI.just_clicked():
+        self.clicked = 1
+        UI.set_text("Loading...")
+    if UI.just_released():
+        self.released = 1
+    UI.set_text_color(255, 220, 90, 255)
+    UI.set_wrap_width(240)
+    UI.set_enabled(false)
+)INDIVO");
+
+    bool hovered = true, pressed = true, clicked = true, released = true;
+    bool enabled = true;
+    std::string text_value;
+    float red = 0, green = 0, blue = 0, alpha = 0;
+    int wrap_width = 0;
+
+    IndivoContext context;
+    context.fields = new std::unordered_map<std::string, IndivoValue>();
+    context.ui_is_hovered = [&]() { return hovered; };
+    context.ui_is_pressed = [&]() { return pressed; };
+    context.ui_just_clicked = [&]() { return clicked; };
+    context.ui_just_released = [&]() { return released; };
+    context.ui_set_enabled = [&](bool value) { enabled = value; };
+    context.text_set = [&](const std::string& value) { text_value = value; };
+    context.text_set_color = [&](float r, float g, float b, float a) {
+        red = r; green = g; blue = b; alpha = a;
+    };
+    context.text_set_wrap_width = [&](int value) { wrap_width = value; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(*context.fields, "hovered") == 1.0);
+    assert(field_number(*context.fields, "pressed") == 1.0);
+    assert(field_number(*context.fields, "clicked") == 1.0);
+    assert(field_number(*context.fields, "released") == 1.0);
+    assert(!enabled);
+    assert(text_value == "Loading...");
+    assert(red == 255 && green == 220 && blue == 90 && alpha == 255);
+    assert(wrap_width == 240);
+    delete context.fields;
+    std::filesystem::remove(path);
+}
+
 static void test_collision_exit_events() {
     const auto path = write_temp_script("indivo_collision_exit_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -326,6 +376,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_text_and_button_ui_api();
     test_collision_exit_events();
     test_save_api();
     test_sprite_and_camera_api();
