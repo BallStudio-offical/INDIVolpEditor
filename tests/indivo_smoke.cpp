@@ -120,9 +120,67 @@ end
     std::filesystem::remove(path);
 }
 
+static void test_sprite_and_camera_api() {
+    const auto path = write_temp_script("indivo_sprite_camera_smoke.indivo", R"INDIVO(
+def start(self):
+    Sprite.play("run")
+    Camera.set_position(150, 90)
+    Camera.set_zoom(2)
+    Camera.x = Camera.x + 5
+
+def update(self, dt):
+    Sprite.set_frame(1)
+    Sprite.flip_x(true)
+    Sprite.flip_y(false)
+    Sprite.set_rotation(45)
+    Sprite.set_visible(false)
+    Camera.move(10, -5)
+    self.mouse_world = Input.mouse_world_x
+)INDIVO");
+
+    float camera_x = 0.0f, camera_y = 0.0f, camera_zoom = 1.0f;
+    bool played = false, flipped_x = false, flipped_y = true, visible = true;
+    bool stopped = false;
+    int selected_frame = -1;
+    float rotation = 0.0f;
+    std::unordered_map<std::string, IndivoValue> fields;
+
+    IndivoContext context;
+    context.object_id = "sprite_test";
+    context.fields = &fields;
+    context.camera_x = &camera_x;
+    context.camera_y = &camera_y;
+    context.camera_zoom = &camera_zoom;
+    context.mouse_world_x = 123.0f;
+    context.sprite_play = [&](const std::string& name) { played = name == "run"; return played; };
+    context.sprite_stop = [&]() { stopped = true; };
+    context.sprite_set_frame = [&](int frame) { selected_frame = frame; return frame == 1; };
+    context.sprite_flip_x = [&](bool value) { flipped_x = value; };
+    context.sprite_flip_y = [&](bool value) { flipped_y = value; };
+    context.sprite_set_rotation = [&](float value) { rotation = value; };
+    context.sprite_set_visible = [&](bool value) { visible = value; };
+
+    auto script = IndivoScript::load(path);
+    script->start(context);
+    script->update(context, 1.0f);
+
+    assert(played);
+    assert(camera_x == 165.0f);
+    assert(camera_y == 85.0f);
+    assert(camera_zoom == 2.0f);
+    assert(selected_frame == 1);
+    assert(flipped_x && !flipped_y);
+    assert(rotation == 45.0f);
+    assert(!visible);
+    assert(field_number(fields, "mouse_world") == 123.0);
+    assert(!stopped);
+    std::filesystem::remove(path);
+}
+
 int main() {
     test_python_style();
     test_luau_style();
+    test_sprite_and_camera_api();
     std::cout << "Indivo smoke tests passed\n";
     return 0;
 }
