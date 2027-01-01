@@ -193,6 +193,40 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_input_action_map_api() {
+    const auto path = write_temp_script("indivo_action_map_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    if Input.action_down("move_right"):
+        self.moving = 1
+    if Input.action_just_pressed("jump"):
+        self.jumped = 1
+    if Input.action_just_released("jump"):
+        self.jump_released = 1
+    self.axis = Input.action_axis("move_left", "move_right")
+)INDIVO");
+
+    std::unordered_map<std::string, IndivoValue> fields;
+    IndivoContext context;
+    context.fields = &fields;
+    context.action_down = [](const std::string& action) {
+        return action == "move_right";
+    };
+    context.action_just_pressed = [](const std::string& action) {
+        return action == "jump";
+    };
+    context.action_just_released = [](const std::string& action) {
+        return action == "jump";
+    };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(field_number(fields, "moving") == 1.0);
+    assert(field_number(fields, "jumped") == 1.0);
+    assert(field_number(fields, "jump_released") == 1.0);
+    assert(field_number(fields, "axis") == 1.0);
+    std::filesystem::remove(path);
+}
+
 static void test_expanded_math_api() {
     const auto path = write_temp_script("indivo_math_api_smoke.indivo", R"INDIVO(
 def update(self, dt):
@@ -495,6 +529,7 @@ int main() {
     test_luau_style();
     test_release_input_events();
     test_particle_api();
+    test_input_action_map_api();
     test_expanded_math_api();
     test_time_scale_and_pause_api();
     test_text_and_button_ui_api();
