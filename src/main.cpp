@@ -43,6 +43,15 @@ struct SpriteAnimation {
     bool loop = true;
 };
 
+struct Camera3DControls {
+    bool enabled = false;
+    float move_speed = 5.0f;
+    float fast_multiplier = 3.0f;
+    float look_speed = 1.8f;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+};
+
 struct GameObject {
     std::string id;
     std::string name;
@@ -200,9 +209,17 @@ static indivolp::render3d::Vec3 read_vec3_array(
     return result;
 }
 
-static indivolp::render3d::Scene load_scene_3d(const json& scene) {
+static std::filesystem::path safe_project_path(const std::filesystem::path& root,
+                                                const std::string& value,
+                                                const std::string& resource_type);
+
+static indivolp::render3d::Scene load_scene_3d(
+    const json& scene, const std::filesystem::path& project_root,
+    std::unordered_map<std::string, std::shared_ptr<indivolp::render3d::Texture2D>>& texture_cache,
+    Camera3DControls& controls) {
     using namespace indivolp::render3d;
     Scene result;
+    controls = Camera3DControls{};
 
     if (scene.contains("camera3d")) {
         const auto& camera = scene["camera3d"];
@@ -213,6 +230,57 @@ static indivolp::render3d::Scene load_scene_3d(const json& scene) {
         result.camera.fov_degrees = camera.value("fov", 70.0f);
         result.camera.near_plane = camera.value("near", 0.05f);
         result.camera.far_plane = camera.value("far", 1000.0f);
+        if (!std::isfinite(result.camera.fov_degrees) ||
+            !std::isfinite(result.camera.near_plane) || !std::isfinite(result.camera.far_plane) ||
+            result.camera.near_plane <= 0.0f || result.camera.far_plane <= result.camera.near_plane)
+            throw std::runtime_error("camera3d requires finite fov, near > 0 and far > near");
+        if (camera.contains("controls")) {
+            const auto& controller = camera["controls"];
+            if (!controller.is_object())
+                throw std::runtime_error("camera3d.controls must be an object");
+            controls.enabled = controller.value("enabled", false);
+            controls.move_speed = std::clamp(controller.value("move_speed", 5.0f), 0.1f, 1000.0f);
+            controls.fast_multiplier = std::clamp(controller.value("fast_multiplier", 3.0f), 1.0f, 20.0f);
+            controls.look_speed = std::clamp(controller.value("look_speed", 1.8f), 0.1f, 10.0f);
+        }
+        const Vec3 direction{
+            result.camera.target.x - result.camera.position.x,
+            result.camera.target.y - result.camera.position.y,
+            result.camera.target.z - result.camera.position.z
+        };
+        const float direction_length = std::sqrt(direction.x * direction.x +
+            direction.y * direction.y + direction.z * direction.z);
+        if (direction_length > 1.0e-5f) {
+            controls.yaw = std::atan2(direction.x, direction.z);
+            controls.pitch = std::asin(std::clamp(direction.y / direction_length, -0.999f, 0.999f));
+        }
+    }
+
+    result.ambient_light = std::clamp(scene.value("ambient_light", 0.45f), 0.0f, 2.0f);
+    result.backface_culling = scene.value("backface_culling", false);
+
+    if (scene.contains("lights")) {
+        if (!scene["lights"].is_array())
+            throw std::runtime_error("Scene 'lights' must be an array");
+        if (scene["lights"].size() > 128)
+            throw std::runtime_error("Scene cannot contain more than 128 3D lights");
+        for (const auto& source : scene["lights"]) {
+            if (!source.is_object())
+                throw std::runtime_error("Every scene 3D light must be an object");
+            Light light;
+            const std::string type = source.value("type", std::string("directional"));
+            if (type == "directional") light.type = LightType::Directional;
+            else if (type == "point") light.type = LightType::Point;
+            else throw std::runtime_error("Unknown 3D light type '" + type + "' (use directional or point)");
+            light.position = read_vec3_array(source, "position", light.position, "Light3D");
+            light.direction = read_vec3_array(source, "direction", light.direction, "Light3D");
+            const SDL_Color light_color = read_color(
+                source.value("color", json::array({255,255,255,255})), SDL_Color{255,255,255,255});
+            light.color = {light_color.r, light_color.g, light_color.b, light_color.a};
+            light.intensity = std::clamp(source.value("intensity", 1.0f), 0.0f, 16.0f);
+            light.range = std::clamp(source.value("range", 12.0f), 0.01f, 100000.0f);
+            result.lights.push_back(light);
+        }
     }
 
     if (!scene.contains("objects")) return result;
@@ -238,7 +306,12 @@ static indivolp::render3d::Scene load_scene_3d(const json& scene) {
             instance.mesh = make_uv_sphere(
                 mesh_component.value("segments", 20),
                 mesh_component.value("rings", 12));
-        else if (mesh_name == "custom") {
+        else if (mesh_name == "obj") {
+            const std::string source_path = mesh_component.value("source", std::string{});
+            if (source_path.empty())
+                throw std::runtime_error("MeshRenderer3D.mesh='obj' requires a project-relative 'source' on '" + object_name + "'");
+            instance.mesh = load_obj(safe_project_path(project_root, source_path, "3D model"));
+        } else if (mesh_name == "custom") {
             if (!mesh_component.contains("vertices") || !mesh_component["vertices"].is_array() ||
                 !mesh_component.contains("indices") || !mesh_component["indices"].is_array())
                 throw std::runtime_error("Custom MeshRenderer3D requires 'vertices' and 'indices' arrays on '" + object_name + "'");
@@ -266,9 +339,30 @@ static indivolp::render3d::Scene load_scene_3d(const json& scene) {
                     throw std::runtime_error("Custom 3D mesh index is outside the vertex array on '" + object_name + "'");
                 instance.mesh.indices.push_back(static_cast<std::uint32_t>(value));
             }
+            if (mesh_component.contains("uvs")) {
+                if (!mesh_component["uvs"].is_array() ||
+                    mesh_component["uvs"].size() != instance.mesh.vertices.size())
+                    throw std::runtime_error("Custom mesh 'uvs' must match the vertex count on '" + object_name + "'");
+                for (const auto& uv : mesh_component["uvs"]) {
+                    if (!uv.is_array() || uv.size() < 2 || !uv[0].is_number() || !uv[1].is_number())
+                        throw std::runtime_error("Each custom mesh UV must be [u, v] on '" + object_name + "'");
+                    instance.mesh.uvs.push_back({uv[0].get<float>(), uv[1].get<float>()});
+                }
+            }
+            if (mesh_component.contains("normals")) {
+                if (!mesh_component["normals"].is_array() ||
+                    mesh_component["normals"].size() != instance.mesh.vertices.size())
+                    throw std::runtime_error("Custom mesh 'normals' must match the vertex count on '" + object_name + "'");
+                for (const auto& normal : mesh_component["normals"]) {
+                    if (!normal.is_array() || normal.size() < 3 ||
+                        !normal[0].is_number() || !normal[1].is_number() || !normal[2].is_number())
+                        throw std::runtime_error("Each custom mesh normal must be [x, y, z] on '" + object_name + "'");
+                    instance.mesh.normals.push_back({normal[0].get<float>(), normal[1].get<float>(), normal[2].get<float>()});
+                }
+            }
         } else {
             throw std::runtime_error("Unknown MeshRenderer3D.mesh '" + mesh_name +
-                                     "' on '" + object_name + "' (use cube, plane, sphere, or custom)");
+                                     "' on '" + object_name + "' (use cube, plane, sphere, obj, or custom)");
         }
 
         const json empty = json::object();
@@ -286,11 +380,27 @@ static indivolp::render3d::Scene load_scene_3d(const json& scene) {
             !valid_scale(instance.transform.scale.z))
             throw std::runtime_error("Transform3D.scale must contain finite values within +/-10000 on '" + object_name + "'");
 
-        instance.material.color = read_color(
+        const SDL_Color material_color = read_color(
             mesh_component.value("color", json::array({210, 220, 240, 255})),
             SDL_Color{210, 220, 240, 255});
-        instance.material.ambient = std::clamp(mesh_component.value("ambient", 0.28f), 0.0f, 1.0f);
-        instance.material.diffuse = std::clamp(mesh_component.value("diffuse", 0.72f), 0.0f, 1.0f);
+        instance.material.color = {material_color.r, material_color.g, material_color.b, material_color.a};
+        instance.material.ambient = std::clamp(mesh_component.value("ambient", 0.22f), 0.0f, 1.0f);
+        instance.material.diffuse = std::clamp(mesh_component.value("diffuse", 0.78f), 0.0f, 2.0f);
+        instance.material.specular = std::clamp(mesh_component.value("specular", 0.0f), 0.0f, 2.0f);
+        instance.material.shininess = std::clamp(mesh_component.value("shininess", 32.0f), 1.0f, 256.0f);
+        const std::string texture_path = mesh_component.value("texture", std::string{});
+        if (!texture_path.empty()) {
+            const auto resolved = safe_project_path(project_root, texture_path, "3D texture");
+            const std::string cache_key = resolved.generic_string();
+            auto found = texture_cache.find(cache_key);
+            if (found == texture_cache.end()) {
+                found = texture_cache.emplace(cache_key, load_3d_texture_pixels(resolved)).first;
+            }
+            auto material_texture = std::make_shared<Texture2D>(*found->second);
+            material_texture->repeat = mesh_component.value("texture_wrap", std::string("repeat")) != "clamp";
+            material_texture->bilinear = mesh_component.value("texture_filter", std::string("nearest")) == "linear";
+            instance.material.texture = std::move(material_texture);
+        }
         instance.visible = mesh_component.value("visible", true);
         result.instances.push_back(std::move(instance));
     }
@@ -308,6 +418,38 @@ static std::filesystem::path safe_project_path(const std::filesystem::path& root
     if (check.empty() || *check.begin() == "..")
         throw std::runtime_error(resource_type + " path escapes project folder: " + value);
     return full;
+}
+
+static std::shared_ptr<indivolp::render3d::Texture2D> load_3d_texture_pixels(
+    const std::filesystem::path& path) {
+    SDL_Surface* loaded = IMG_Load(path.string().c_str());
+    if (!loaded)
+        throw std::runtime_error("Cannot load 3D texture '" + path.string() + "': " + SDL_GetError());
+    SDL_Surface* converted = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(loaded);
+    if (!converted)
+        throw std::runtime_error("Cannot convert 3D texture '" + path.string() + "': " + SDL_GetError());
+    auto texture = std::make_shared<indivolp::render3d::Texture2D>();
+    texture->width = converted->w;
+    texture->height = converted->h;
+    const std::uint64_t pixel_count = static_cast<std::uint64_t>(texture->width) *
+                                      static_cast<std::uint64_t>(texture->height);
+    if (texture->width <= 0 || texture->height <= 0 || pixel_count > 16777216u) {
+        SDL_DestroySurface(converted);
+        throw std::runtime_error("3D texture exceeds the 16,777,216 pixel limit: " + path.string());
+    }
+    texture->pixels.resize(static_cast<std::size_t>(pixel_count));
+    const auto* base = static_cast<const std::uint8_t*>(converted->pixels);
+    for (int y = 0; y < converted->h; ++y) {
+        const auto* row = base + static_cast<std::size_t>(y) * static_cast<std::size_t>(converted->pitch);
+        for (int x = 0; x < converted->w; ++x) {
+            const auto* pixel = row + static_cast<std::size_t>(x) * 4u;
+            texture->pixels[static_cast<std::size_t>(y) * converted->w + x] =
+                {pixel[0], pixel[1], pixel[2], pixel[3]};
+        }
+    }
+    SDL_DestroySurface(converted);
+    return texture;
 }
 
 class TextureCache {
@@ -810,6 +952,8 @@ int main(int argc, char** argv) {
     int scene_3d_texture_height = 0;
     indivolp::render3d::Framebuffer scene_3d_framebuffer;
     indivolp::render3d::Scene scene_3d;
+    Camera3DControls camera_3d_controls;
+    std::unordered_map<std::string, std::shared_ptr<indivolp::render3d::Texture2D>> texture_3d_cache;
     std::vector<GameObject> objects;
     AudioEngine audio;
     TextureCache texture_cache;
@@ -976,7 +1120,7 @@ int main(int argc, char** argv) {
         };
 
         auto load_3d_scene = [&]() {
-            scene_3d = load_scene_3d(scene);
+            scene_3d = load_scene_3d(scene, project.root, texture_3d_cache, camera_3d_controls);
         };
 
         auto load_scene_by_path = [&](const std::string& relative_path) {
