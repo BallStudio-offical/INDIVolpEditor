@@ -149,6 +149,34 @@ def update(self, dt):
     std::filesystem::remove(path);
 }
 
+static void test_particle_api() {
+    const auto path = write_temp_script("indivo_particle_smoke.indivo", R"INDIVO(
+def update(self, dt):
+    Particles.burst(4)
+    Particles.set_emitting(false)
+    Particles.set_rate(25)
+    Particles.clear()
+)INDIVO");
+
+    int burst_count = 0;
+    bool emitting = true;
+    float rate = 0.0f;
+    int clear_count = 0;
+    IndivoContext context;
+    context.particles_burst = [&](int count) { burst_count += count; };
+    context.particles_set_emitting = [&](bool value) { emitting = value; };
+    context.particles_set_rate = [&](float value) { rate = value; };
+    context.particles_clear = [&]() { ++clear_count; };
+
+    auto script = IndivoScript::load(path);
+    script->update(context, 0.016f);
+    assert(burst_count == 4);
+    assert(!emitting);
+    assert(std::abs(rate - 25.0f) < 0.001f);
+    assert(clear_count == 1);
+    std::filesystem::remove(path);
+}
+
 static void test_sprite_and_camera_api() {
     const auto path = write_temp_script("indivo_sprite_camera_smoke.indivo", R"INDIVO(
 def start(self):
@@ -210,6 +238,7 @@ int main() {
     test_python_style();
     test_luau_style();
     test_release_input_events();
+    test_particle_api();
     test_sprite_and_camera_api();
     std::cout << "Indivo smoke tests passed\n";
     return 0;
