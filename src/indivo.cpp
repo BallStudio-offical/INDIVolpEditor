@@ -498,6 +498,10 @@ Value get_identifier(const std::string& name, EvalEnvironment& env) {
     if (name == "Camera.zoom") return c.camera_zoom ? static_cast<double>(*c.camera_zoom) : 1.0;
     if (name == "Time.elapsed") return c.elapsed_time;
     if (name == "Time.delta") return c.delta_time;
+    if (name == "Time.real_elapsed") return c.real_elapsed_time;
+    if (name == "Time.real_delta") return c.real_delta_time;
+    if (name == "Time.scale") return c.time_scale ? static_cast<double>(*c.time_scale) : 1.0;
+    if (name == "Time.is_paused") return c.time_scale && *c.time_scale == 0.0f;
     if (name == "Math.pi" || name == "math.pi") return 3.14159265358979323846;
     if (name == "self.x" || name == "self.position.x" || name == "self.transform.x") return c.x ? *c.x : 0.0;
     if (name == "self.y" || name == "self.position.y" || name == "self.transform.y") return c.y ? *c.y : 0.0;
@@ -529,6 +533,7 @@ void set_identifier(const std::string& name, const Value& value, EvalEnvironment
     if (name == "Camera.x") { if (c.camera_x) *c.camera_x = static_cast<float>(n); return; }
     if (name == "Camera.y") { if (c.camera_y) *c.camera_y = static_cast<float>(n); return; }
     if (name == "Camera.zoom") { if (c.camera_zoom) *c.camera_zoom = static_cast<float>(std::clamp(n, 0.05, 20.0)); return; }
+    if (name == "Time.scale") { if (c.time_scale) *c.time_scale = static_cast<float>(std::clamp(n, 0.0, 8.0)); return; }
     if (name == "self.grounded" || name == "self.is_grounded" || name == "self.is_on_floor")
         throw std::runtime_error("Grounded state is read-only");
     if (name.rfind("self.", 0) == 0) {
@@ -666,6 +671,24 @@ private:
             const bool positive = key_state(1, false);
             return static_cast<double>((positive ? 1 : 0) - (negative ? 1 : 0));
         }
+        if (name == "Time.set_scale") {
+            if (args.size() != 1) throw std::runtime_error("Time.set_scale(value) expects 1 argument");
+            if (env_.context.time_scale)
+                *env_.context.time_scale = static_cast<float>(std::clamp(arg_number(0), 0.0, 8.0));
+            return true;
+        }
+        if (name == "Time.pause") {
+            if (!args.empty()) throw std::runtime_error("Time.pause() expects no arguments");
+            if (env_.context.time_scale) *env_.context.time_scale = 0.0f;
+            return true;
+        }
+        if (name == "Time.resume") {
+            if (!args.empty()) throw std::runtime_error("Time.resume() expects no arguments");
+            if (env_.context.time_scale && *env_.context.time_scale == 0.0f)
+                *env_.context.time_scale = 1.0f;
+            return true;
+        }
+
         if (name == "Math.abs" || name == "math.abs" || name == "abs") return std::abs(arg_number(0));
         if (name == "Math.min" || name == "math.min" || name == "min") return std::min(arg_number(0), arg_number(1));
         if (name == "Math.max" || name == "math.max" || name == "max") return std::max(arg_number(0), arg_number(1));
