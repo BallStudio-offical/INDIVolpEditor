@@ -5,30 +5,36 @@
 
 ## Repository
 - `BallStudio-offical/INDIVolpEditor`
-- Default branch: `main`
-- Public repository.
+- Branch: `main`
+- Latest known commit at the time of this handoff: `77480e2bca44aed23ca064ab468b641e1d0727ce` (additional commits may have landed afterward).
 
-## Current user priority
-Implement the first real Indivo runtime slice combining Python-like syntax, Luau-like constructs and CSS-like styles. Keep it universal and project-data driven; do not bind functionality to a sample object's name.
+## User priority
+Build a large universal game engine/editor. Do not remove or intentionally simplify working functionality. Preserve data-driven design and compatibility; avoid project-specific hacks.
 
-## Changes committed in this session
-- Added `src/indivo.hpp` and `src/indivo.cpp`: C++ interpreter for `.indivo` scripts, with `start` / `update` callbacks, expression evaluation, local variables, arithmetic, boolean/comparison expressions, assignments, conditionals, input and math functions. Accepts a Python-like `def`/indentation form and Luau-shaped `function`/`local`/`if then`/`end` form.
-- Added `src/indivo_style.hpp` and `src/indivo_style.cpp`: CSS-like style parser for `.ivstyle` files, class and universal selectors, color and opacity declarations.
-- Reworked `src/main.cpp`: removed hardcoded `KeyboardController` execution; scripts are attached through each object's `IndivoScript` component and loaded from project-relative paths.
-- Updated CMake to compile the new modules.
-- Updated `test/scenes/main.scene.json`; added `test/scripts/player.indivo` (Python-like), `test/scripts/crate.indivo` (Luau-shaped), and `test/styles/game.ivstyle`.
-- Added `docs/INDIVO_V0_1.md` documenting syntax, APIs and limitations.
+## Changes committed in current development stretch
+- Sprite rendering: atlas source rects, rotation, flips, visibility, sorting order.
+- SpriteAnimator frame animation configuration and Indivo Sprite API.
+- 2D camera and mouse world coordinates with Indivo camera APIs.
+- New reusable 2D physics module with side/floor/ceiling static AABB response, layers/masks, triggers, friction, restitution, substeps, and dynamic-to-dynamic mass-based impulse response.
+- Added Rigidbody2D mass to scene data mapping.
+- New ParticleEmitter module with continuous emission, bursts, gravity, lifetime fade, cap, and Indivo Particles API.
+- Shared TextureCache; fixed deletion/prefab handling so one object's removal does not destroy a texture still referenced by other objects.
+- Added unit/smoke tests for physics, particles, Indivo APIs.
+- Updated project format and gameplay API docs.
+- Added CI concurrency group to cancel obsolete workflow runs.
 
 ## Validation
-- GitHub Actions workflow `runtime-windows.yml` is configured to build and package the runtime on Windows.
-- Several push-triggered builds were queued while files were committed. Inspect the latest run and its job logs before claiming compilation success.
-- This session's container cannot resolve github.com directly, so a local configure/build could not be run here.
-- Do not claim that a Windows EXE was run interactively; the CI workflow only builds and packages it.
+- Windows build #96 for old commit `2092af10` passed, but predates all latest subsystem changes.
+- Latest known Windows build #127 for commit `77480e2b` was still running CMake Configure at last check. It had not yet built or run tests.
+- No interactive Windows game run was performed in this work stretch.
+- The runtime uses a CI package workflow; inspect the newest Actions run after current changes before claiming success.
 
-## Next steps
-1. Inspect latest Windows workflow run; fix any compile or CMake failures.
-2. Add script parser tests and run the test project on Windows.
-3. Continue the language only after v0.1 behavior is build-tested.
+## Immediate next steps
+1. Verify newest Actions job and logs. Fix compiler, linker, or test errors before adding more systems.
+2. Confirm CMake includes physics and particle test targets and that all three CTest cases execute.
+3. Test dynamic-to-dynamic mass behavior, trigger filtering, particle burst/rate, and shared texture cache through the packaged runtime.
+4. Update this file with the final tested commit SHA and exact CI result.
+5. Continue toward TextRenderer/UI, robust 2D physics/CCD, save/load, scripting data structures/functions, then 3D and editor systems.
 
-## Continuation rule
-Before changing code, fetch the current branch files and verify their latest SHAs. Preserve the universal/data-driven requirement.
+## Continuation prompt
+Continue INDIVolpEditor from the current `main` branch. Read `.project-memory/PROJECT.md`, `ARCHITECTURE.md`, `KNOWN_ISSUES.md`, `ROADMAP.md`, and this `SESSION.md`. First inspect current branch SHA and latest Actions status. Do not repeat completed work. Preserve every working feature and the user's requirement for a large universal engine. Verify any code changes with the actual Windows build and CTest; report CI and interactive runtime verification separately.

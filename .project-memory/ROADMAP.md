@@ -1,34 +1,33 @@
 # Roadmap
 
-Tasks below distinguish implemented slices from complete systems. Never mark a milestone complete without running its acceptance checks.
+Tasks distinguish verified implementation from planned product scope. Do not delete working features to simplify this list; extend them while preserving compatibility.
 
-## Current — make the first runtime slice verifiable
-1. **Verify the Windows build:** inspect the latest GitHub Actions run and resolve compiler/CMake errors.
-2. **Add scripting tests:** test Python-style and Luau-shaped callbacks, arithmetic, input, assignment, conditionals and clear diagnostics.
-3. **Run the packaged example:** confirm the runtime starts with the packaged `test/` project; verify movement and jumping on Windows.
-4. **Harden project loading:** improve scene validation, diagnostics, resource lifecycle and tests for invalid paths/missing files.
+## Now — verify and stabilize current runtime
+1. Finish latest Windows Actions run for current HEAD; fix Configure/Build/CTest errors.
+2. Add/keep regression tests for Indivo, physics contacts, dynamic mass/impulses, collision filters, trigger behavior, particles, and resource lifecycle.
+3. Run packaged test project interactively on Windows; record observations separately from CI.
+4. Test texture-cache sharing across scene changes and prefab spawn/destroy.
+5. Harden project paths against symlink escapes and improve scene validation/error messages.
+6. Profile frame allocations and large-scene performance.
 
-## Next — grow Indivo
-- Add loops, reusable helper functions, tables/arrays and clearer types.
-- Define object/component APIs and event lifecycle without project-specific branches.
-- Add module imports and script dependency tracking.
-- Design async and compilation only after interpreter semantics are stable.
-- Expand CSS-like styling beyond class colors/opacity when a visual UI system exists.
+## Next — complete 2D game foundations
+- Improve physics: stable multi-body stacking, CCD, kinematic bodies, one-way platforms, circle/polygon shapes, joints, contact events, fixed-step option and broad phase.
+- Add TextRenderer and UI systems: font assets, layout, anchors, buttons, pointer interactions, canvas scaling, resolution independence.
+- Expand particles: sprite/textured particles, size/color curves, emitter shapes, trails, particle collision, deterministic seeds.
+- Expand audio: MP3/OGG decoding/streamed music, loop/seek, buses, spatial attenuation and mixer controls.
+- Improve sprite/asset pipeline: texture import settings, nearest/linear filtering, atlas validation, resource IDs, hot reload.
+- Add game persistence/save-load and input action maps/rebinding.
+- Extend Indivo with reusable user functions, arrays/collections, structured values, module support, stronger diagnostics and execution budgets without breaking old scripts.
 
-## Next — expand runtime systems
-- Robust 2D collision response, collision layers, triggers, kinematic bodies and joints.
-- Cameras, sprite animation, particles and audio.
-- Resource cache/import pipeline and deterministic packaging.
+## Later — 3D and editor
+- 3D rendering: mesh/model assets, cameras, transforms, materials, lights, shadows, render pipeline.
+- 3D physics and navigation.
+- Windows visual editor: project browser, hierarchy, inspector, scene viewport, asset browser, script editor, console, event log, debugger, animation editor and UI/HUD authoring.
+- Build profiles Debug/Development/Release, resource packaging, standalone EXE export, and automated smoke-test harness.
 
-## Later — engine/editor
-- 3D renderer, cameras, lighting, materials and 3D physics.
-- Windows visual editor, hierarchy, inspector, console, event log and docking.
-- Visual scene/object authoring, animation, UI/HUD, prefabs and terrain.
-- Debugger, Debug/Development/Release profiles and Standalone EXE distribution.
-- MCP integrations with explicit tool permissions.
-
-## Invariants
+## Product invariants
+- Full-sized engine direction; do not intentionally reduce the product to a mini-engine.
 - No hardcoded behavior for test object names/scenes.
 - The example project tests general engine features; it does not define engine behavior.
-- Scripts are loaded from their component paths inside the project.
-- Missing resources and unsupported script syntax must report actionable errors.
+- Scripts and assets resolve from project-relative paths.
+- Preserve existing APIs and compatibility unless a migration is explicitly designed and approved.
