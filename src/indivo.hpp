@@ -23,6 +23,11 @@ struct IndivoContext {
     const bool* mouse_previous = nullptr;
     float mouse_x = 0.0f;
     float mouse_y = 0.0f;
+    float mouse_world_x = 0.0f;
+    float mouse_world_y = 0.0f;
+    float* camera_x = nullptr;
+    float* camera_y = nullptr;
+    float* camera_zoom = nullptr;
     std::string object_id;
     std::string object_name;
     std::string object_tag;
@@ -46,6 +51,13 @@ struct IndivoContext {
     std::function<void()> stop_sounds;
     std::function<void(float)> set_audio_volume;
     std::function<double(double, double)> random_range;
+    std::function<bool(const std::string&)> sprite_play;
+    std::function<void()> sprite_stop;
+    std::function<bool(int)> sprite_set_frame;
+    std::function<void(bool)> sprite_flip_x;
+    std::function<void(bool)> sprite_flip_y;
+    std::function<void(float)> sprite_set_rotation;
+    std::function<void(bool)> sprite_set_visible;
 };
 
 class IndivoScript {
